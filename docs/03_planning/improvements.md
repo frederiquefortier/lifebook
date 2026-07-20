@@ -137,17 +137,24 @@ hand; until then the `skip` overrides are the deliberate holding pattern, not an
 - Keeps intimate content private and the author in control.
 
 **Potential Approach:**
-- A local open-weight LLM fed the list (names + `definition` glosses from the seed
-  CSVs), returning `{labels, confidence, quote}`; optional embeddings/similarity first
-  pass as a cheap cross-check.
+- A local open-weight LLM fed the list (names + `definition` glosses read from the DB),
+  returning slugs from the closed vocabulary.
 - Store discrete emotion labels *and* the continuous `valence` score for smooth
   heatmaps / mood curves.
-- Stamp each tag with the `list_version` it was produced under.
 - Allow zero themes per entry: there is no `other` bucket; an entry that fits no theme
-  gets none ([ADR-012](../01_building/decisions.md)). Confidence gating must never force a pick.
-- Keep outputs as suggestions gated by `confidence`; spot-review low-confidence rows.
-- Build a small hand-labeled gold set (~100 entries) to measure accuracy and tune
-  thresholds.
+  gets none ([ADR-012](../01_building/decisions.md)). The classifier must never force a pick.
+
+**Delivered (2026-07-17, [ADR-016](../01_building/decisions.md)):** `src/lifebook/nlp/classify.py`,
+a resumable two-call pass (themes selective, emotions inclusive with a coarse
+`légère`/`modérée`/`forte` intensity), local via Ollama (`qwen2.5:7b`). Writes
+`source='model'` suggestions; stamps `entries.tags_classified_at`. Off-list tokens are
+dropped, with a name→slug rescue for the model's habit of returning the French `name`. Two
+plan items were **cut** during design: `confidence` (a small model's self-report is noise,
+not a measurement) and `list_version` (`tags_classified_at` vs `themes.created_at` answers
+its question). Two are **deferred**: confidence-gated review (review is per-entry in the app)
+and the hand-labeled gold set (real app review is the measurement; revisit if accuracy needs
+a hard number). What remains before this is "done": tune the two prompts against a
+stratified `--sample`, then a full `--commit` pass.
 
 **Priority:**
 - [x] High - Critical improvement
@@ -160,7 +167,7 @@ hand; until then the `skip` overrides are the deliberate holding pattern, not an
 
 **Status:**
 - [x] Proposed
-- [ ] In Progress
+- [x] In Progress
 - [ ] Completed
 - [ ] Deferred
 

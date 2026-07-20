@@ -25,6 +25,64 @@ Document architectural choices with context, alternatives considered, and trade-
 
 <!-- Add new entries below this line, newest first -->
 
+### ADR-016: Tag provenance and review state, and what the join tables don't store (2026-07-17)
+
+**Context:**
+- The closed-set classifier ([improvements.md]) is the first thing to write `entry_themes`
+  and `entry_emotions`. Both tables were empty, so their shape could still change for free
+  ([ADR-010]'s pre-data logic). Designing the writer forced four questions the schema had
+  guessed at: what a row means, how a rejected suggestion is represented, and whether the
+  guessed `confidence` and `list_version` columns carry real information.
+- Going forward the app writes these tables too: an entry you tag by hand was never a
+  suggestion. A single `status`-style column conflates *who created a row* with *where it
+  stands in review*; those are one question for a hand-tag and two for a model tag.
+
+**Decision:**
+- **A row means the tag applies.** Rejecting a suggestion **deletes** the row, so the join
+  tables never carry a negative. `source` (`'model'` | `'author'`) records who created it and
+  never changes.
+- **Review is an act on an entry, not on a tag**, so it lives on `entries`:
+  `tags_classified_at` (the classifier has processed it) and `tags_reviewed_at` (the author
+  has vetted its tags). The four real states fall out with nothing stored twice: *suggested*
+  = `source='model'` + entry unreviewed; *confirmed* = `source='model'` + entry reviewed;
+  *rejected* = row deleted; *author* = `source='author'` (true on arrival).
+- **Two timestamps, because zero rows is ambiguous.** An entry may legitimately end up with
+  no themes and no emotions ([ADR-012] allows zero), so an absence of join rows cannot tell
+  you whether the work was done. `tags_classified_at` disambiguates and doubles as the resume
+  key; the classifier stamps it even when it found nothing.
+- **`confidence` dropped.** A small model's self-reported confidence is not a measurement and
+  clusters near 0.9 regardless of correctness. A column earns its place by being filled and
+  read; this one would be filled with noise. Review is per-entry (you read the entry anyway),
+  so no per-tag number is needed. If a self-consistency vote ever earns it back, a nullable
+  column is a one-line re-add.
+- **`list_version` dropped.** Its one real question ("was this classified before theme X
+  existed?") is answered exactly by `tags_classified_at` vs `themes.created_at`, which also
+  degrades correctly for the reword-without-rescope case ([ADR-012]) that an integer version
+  would get wrong. Nothing to bump, nothing to drift.
+- **`entry_emotions.intensity` kept and filled.** Unlike confidence, intensity is reading
+  comprehension ("how strongly does this read?"), which the model is good at, and something
+  reads it: `valence × intensity` is the emotional-climate curve. The classifier emits a
+  coarse `légère`/`modérée`/`forte`, stored as `0.33`/`0.66`/`1.0`.
+
+**Alternatives Considered:**
+- One `status` column with four values -> expressible, but conflates origin and review and
+  needs a CHECK to forbid `(author, rejected)`; putting review on the entry makes the illegal
+  states unrepresentable.
+- Keep `confidence`, ask the model -> a filter built from noise, worse because it looks useful.
+- Keep `list_version` from a config row -> a registry to hand-maintain and a judgment call on
+  what counts as a new version, for information the timestamps already hold.
+
+**Consequences:**
+- Charts filter on `tags_reviewed_at IS NOT NULL` for author-truth; the review queue is
+  `tags_classified_at IS NOT NULL AND tags_reviewed_at IS NULL`; resume is
+  `tags_classified_at IS NULL`. A re-run replaces only `source='model'` rows on unreviewed
+  entries, so confirmations and hand-tags are safe by construction.
+- Rejections leave no trace, so the model's precision is not computable from the DB. Accepted:
+  the gold-set idea in [improvements.md] is deferred, and real review in the app is the
+  measurement anyway.
+- These columns changed while the tables were empty (a `schema.sql` edit + rebuild + re-ingest),
+  which was still free because no hand-curated data existed yet. See [ADR-010], amended below.
+
 ### ADR-015: A manual override layer for letters the parser cannot place (2026-07-04)
 
 **Context:**
@@ -197,16 +255,20 @@ Document architectural choices with context, alternatives considered, and trade-
   or dimension owns. Every candidate must pass this test before entering the list.
 - **Frozen meanings, append-only.** A theme's `slug` and meaning are immutable once set.
   A 2024 `health` tag must mean the same thing in 2044. The list may only grow by appending
-  a genuinely new life-domain (tracked by `list_version`, per ADR-005's schema); existing
-  meanings are never redrawn or deleted. Definitions may be *worded* more clearly without
-  changing scope.
+  a genuinely new life-domain; existing meanings are never redrawn or deleted. Definitions
+  may be *worded* more clearly without changing scope. (Amended by ADR-016: the append is
+  tracked by `themes.created_at` vs `entries.tags_classified_at`, not a `list_version`
+  stamp, which is dropped. The two dates answer "was this entry classified before theme X
+  existed?" exactly, and a reword leaves `created_at` untouched, which is the correct
+  behaviour a version integer would have muddied.)
 - **Full-life, anticipated now.** The list is built for a whole life up front rather than
   bootstrapped from a corpus sample. Unused themes are acceptable and expected; mis-bounded ones are not,
   because the freeze makes a bad boundary permanent.
 - **No `other`.** ADR-005's uncategorized escape hatch is dropped. An entry that fits no theme
   simply carries no theme: `entry_themes` is many-to-many, so zero rows is the natural,
-  honest representation. Consequence for the pipeline: the classifier and its confidence
-  gating must be allowed to emit *zero* themes and must never be built to force a pick.
+  honest representation. Consequence for the pipeline: the classifier must be allowed to emit
+  *zero* themes and must never be built to force a pick. (The "confidence gating" that once
+  qualified this is dropped per ADR-016; the zero-themes rule itself stands.)
 - **The list (21).** `identity`, `meaning`, `spirituality`, `family`, `parenting`, `love`,
   `sexuality`, `friendship`, `society`, `work`, `direction`, `learning`, `creativity`,
   `leisure`, `health`, `body`, `habits`, `finance`, `travel`, `home`, `grief`. Cross-dimension
@@ -300,11 +362,21 @@ Document architectural choices with context, alternatives considered, and trade-
 **Decision:**
 - `schema.sql` is the authoritative baseline; the DB stamps `PRAGMA user_version = 1`.
 - **Pre-data phase (now):** edit `schema.sql` freely and rebuild with `build_db --force`.
-- **Cutover:** the first real ingestion of entries freezes `schema.sql`. From then on,
+- **Cutover:** the first *irreplaceable* data freezes `schema.sql`. From then on,
   schema changes are additive, numbered SQL migrations (`migrations/0002_*.sql`, …),
   each bumping `user_version`; `schema.sql` is never destructively edited again.
 - No migration framework is adopted yet (Alembic is SQLAlchemy-oriented; we use raw
   `sqlite3`). A lightweight runner is added at cutover.
+
+**Amendment (2026-07-17, with ADR-016):** the cutover trigger was written as "the first
+real ingestion of entries," but this ADR's own Context ties the freeze to *irreplaceable*
+data, and imported entries are not that: every non-empty table in `life.db` regenerates
+from Git (`schema.sql`, the seed CSVs) plus `data/local/` (the assets and
+`date_overrides.toml`). What can't be regenerated is **hand-curation**: confirmed tags,
+merged people, entries written in the app. So the real cutover is the first such act, which
+needs the curation app ([ADR-006]) that does not exist yet. Until then we are still
+pre-data: the ADR-016 tag-schema change was applied by editing `schema.sql`, rebuilding, and
+re-ingesting. The migration runner is built at the true cutover, not before.
 
 **Alternatives Considered:**
 - Stand up migrations from day one -> Structure before it's needed; slows iteration while
@@ -468,6 +540,12 @@ name repetition (`lifebook/lifebook/`) that a flat layout would produce.
 
 ### ADR-005: Closed, versioned label lists for themes & emotions (2026-06-24)
 
+> **Partly superseded.** [ADR-011] adds arousal; [ADR-012] freezes the theme list and drops
+> `other`; **[ADR-016]** drops the per-tag `confidence` and the `list_version` stamp, and
+> replaces the confidence-gated-suggestion flow with the source/review-timestamp model. The
+> core idea (closed, comparable label lists; local LLM; CSV-is-source, DB-is-runtime-copy)
+> stands. Read the rules below through those three.
+
 **Context:**
 - The value of the analysis layer is longitudinal aggregation: heatmaps, "themes
   over the decade," evolution curves. That requires labels that are *comparable and
@@ -575,6 +653,15 @@ name repetition (`lifebook/lifebook/`) that a flat layout would produce.
 - Track in Git: Python code, scripts, label-list CSVs, schemas, templates, the app
   source, documentation. Keep out of Git: `life.db` (data, not versioned), exported
   PDFs, large files.
+
+**Amendment (2026-07-17):** the 3-2-1 rule is written about `life.db`, but the whole of
+`data/local/` needs the same protection, not just the DB. `life.db` regenerates from Git
+plus the local sources, so the irreplaceable pieces are the *inputs* that gitignore keeps
+out of the repo: `data/local/assets/` (the Drive/Notion originals, until they are retired)
+and `data/local/date_overrides.toml` (the hand-made ADR-015 date judgments, which are a
+decision record, not data, and today exist on one disk only). Back up the folder, encrypted,
+under the same 3-2-1 discipline. `date_overrides.toml` stays out of Git on purpose: it
+carries private filenames and dates, and the repo has a public-facing remote.
 
 **Alternatives Considered:**
 - Single cloud copy only -> Single point of failure; no offline protection.

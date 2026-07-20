@@ -84,6 +84,8 @@ prose-shaped types (see `entry_types`). Structured artifacts (`books`, `alphabet
 | content | TEXT |
 | source | TEXT |
 | nsfw_level | INTEGER |
+| tags_classified_at | DATETIME |
+| tags_reviewed_at | DATETIME |
 | created_at | DATETIME |
 | updated_at | DATETIME |
 
@@ -116,17 +118,25 @@ each book is a snapshot).
 treats a section. The categories (*what* the content is) live in `entry_nsfw_tags`. See
 the [NSFW section](#nsfw) below.
 
+`tags_classified_at` / `tags_reviewed_at` track the tag pass: the first is stamped when the
+classifier has processed the entry (even if it found no tags), the second when the author
+has vetted them in the app. See [`entry_themes` / `entry_emotions`](#join-tables-many-to-many)
+and [ADR-016](decisions.md).
+
 ### `entry_types`
-Normalized list of entry types. These are the prose-shaped types stored in
-`entries`:
+Normalized list of entry types, the prose-shaped types stored in `entries`. Seeded from
+`data/seed/entry_types.csv` ([ADR-016](decisions.md)):
 
 | Field | Type |
 |---|---|
 | id | INTEGER |
+| slug | TEXT |
 | name | TEXT |
+| definition | TEXT |
+| status | TEXT |
 
-`name` is an English slug (display labels like *Lettre* / *Fête* are an app/UI
-concern). The types:
+`slug` is the stable English key the pipeline matches on; `name` is the French label the
+app displays; `status` is `active` \| `deprecated`. The types:
 
 | Slug | What it is | Notes |
 |---|---|---|
@@ -167,15 +177,19 @@ Example: all aliases below resolve to one person (`person_id = 1`):
 `Mom`, `Maman`, `Mother`, `Danielle`.
 
 ### `relationship_types`
-Normalized relationship taxonomy. New categories can be added later without schema
-changes.
+Normalized relationship taxonomy. Seeded from `data/seed/relationship_types.csv`
+([ADR-016](decisions.md)); new categories are a CSV edit and a re-seed, no schema change.
 
 | Field | Type |
 |---|---|
 | id | INTEGER |
+| slug | TEXT |
 | name | TEXT |
+| definition | TEXT |
+| status | TEXT |
 
-Examples: `family`, `romantic`, `friendship`, `work`, `school`.
+`slug` (`family`, `romantic`, `friendship`, `work`, `school`) is the stable key; `name` is
+the French label; `status` is `active` \| `deprecated`.
 
 ### `person_relationships`
 Tracks how relationships evolve over time. A single person may hold multiple
@@ -336,8 +350,7 @@ no extra link tables.
 |---|---|
 | entry_id | INTEGER |
 | theme_id | INTEGER |
-| confidence | REAL |
-| list_version | INTEGER |
+| source | TEXT |
 
 ### `entry_emotions`
 | Field | Type |
@@ -345,11 +358,16 @@ no extra link tables.
 | entry_id | INTEGER |
 | emotion_id | INTEGER |
 | intensity | REAL |
-| confidence | REAL |
-| list_version | INTEGER |
+| source | TEXT |
 
-`list_version` records which version of the label list produced each tag, so a list
-change in a later decade can be re-tagged honestly ([ADR-005](decisions.md)).
+A tag row means the tag applies; rejecting a suggestion deletes the row, so these tables
+never hold a negative. `source` (`'model'` | `'author'`) records who created it. Whether a
+tag has been reviewed is a property of the *entry*, not the row: `entries.tags_classified_at`
+(the classifier processed it) and `entries.tags_reviewed_at` (the author vetted it). Those
+two dates also disambiguate the legitimate "no themes, no emotions" outcome from "not yet
+classified," and answer "classified before theme X existed?" against `themes.created_at`.
+`intensity` (0..1) scales the emotion's `valence` for the climate curve. See
+[ADR-016](decisions.md); `confidence` and `list_version` were dropped there.
 
 ---
 

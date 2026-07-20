@@ -15,7 +15,7 @@ from collections import Counter
 
 import pytest
 
-from lifebook.db import SCHEMA_PATH, connect
+from lifebook.db import SCHEMA_PATH, connect, seed_labels
 from lifebook.ingest import notion, prose
 from lifebook.ingest.dates import (
     ENTRY_NUMBER,
@@ -181,9 +181,16 @@ def test_monthly_preamble_is_held_out_not_dropped():
     assert stats["orphan_preamble"] == 2
 
 
-def test_range_round_trips_through_db_and_check_rejects_reversed(tmp_path):
-    con = connect(tmp_path / "t.db")
+def _seeded_db(path):
+    """Schema plus the Git-owned lists, so entry_type slugs resolve in load()."""
+    con = connect(path)
     con.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    seed_labels.seed(con)
+    return con
+
+
+def test_range_round_trips_through_db_and_check_rejects_reversed(tmp_path):
+    con = _seeded_db(tmp_path / "t.db")
     con.commit()
     entry = prose.Entry("2022-11-01", "day", "journal", None, "corps", "5.0.4.docx", end_date="2022-11-23")
     prose.load(con, [entry])
@@ -201,8 +208,7 @@ def test_range_round_trips_through_db_and_check_rejects_reversed(tmp_path):
 
 
 def test_load_is_idempotent_and_spares_app_rows(tmp_path):
-    con = connect(tmp_path / "t.db")
-    con.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    con = _seeded_db(tmp_path / "t.db")
     # An app-authored row has no source; the importer must never touch it.
     con.execute(
         "INSERT INTO entries (date, date_precision, entry_type_id, content, source) "
@@ -547,8 +553,7 @@ def test_build_entries_matches_override_across_nfc_nfd_filenames(tmp_path):
 
 
 def test_load_writes_rows_that_satisfy_the_schema(tmp_path):
-    con = connect(tmp_path / "t.db")
-    con.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+    con = _seeded_db(tmp_path / "t.db")
     con.commit()
     entries = [
         prose.Entry("2022-01-01", "day", "journal", None, "corps", "f.docx"),
@@ -559,7 +564,7 @@ def test_load_writes_rows_that_satisfy_the_schema(tmp_path):
 
     assert written == 2
     rows = con.execute(
-        "SELECT et.name, e.date, e.date_precision FROM entries e "
+        "SELECT et.slug, e.date, e.date_precision FROM entries e "
         "JOIN entry_types et ON et.id = e.entry_type_id ORDER BY e.date"
     ).fetchall()
     assert [tuple(r) for r in rows] == [

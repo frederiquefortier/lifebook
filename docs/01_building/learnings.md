@@ -31,6 +31,43 @@ Document new concepts, techniques, and knowledge gained. Reference this file to 
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-07-05 - Local LLM for classification: engine vs consumer, and Qwen for French
+
+**What Was New:**
+- Sorting out what runs a local model versus what calls one, while picking the tool for
+  local emotion/theme classification of the French entries (privacy-first, so it stays
+  on the machine).
+
+**Key Points:**
+- **Engine vs consumer are different layers.** Ollama is the *engine*: it loads a model
+  and exposes a small local API that programs call. OpenCode and Claude Code are
+  *consumers*: coding assistants that call out to an engine, they do not run a model
+  themselves. For the pipeline, the classifier is a component our Python calls, so we
+  need the engine (Ollama), not a coding assistant. OpenCode has no role here.
+- **Ollama over embedding the model in Python.** We could load the model directly
+  (llama-cpp-python, transformers), but Ollama is fewer moving parts: `ollama pull` once,
+  then call it in a few lines. Swapping models is a one-line change, so the choice is
+  low-stakes and reversible.
+- **Qwen handles French fine for this.** Qwen3 lists French among its native languages and
+  beats Mistral's small models on multilingual work. Classification only needs French
+  *comprehension* (read the entry, emit a label), which is far easier than generating
+  French prose, so the bar is low. Keep content, prompt, and label vocabulary all in
+  French so the model never drifts (fits the French-first tooling principle, ADR-007).
+- **Constrained classification, not open generation.** Emotion and theme are done by
+  handing the model the fixed list of allowed tags and asking it to pick from that set.
+  This is why a small local model is enough: it is choosing from a closed vocabulary, not
+  inventing labels.
+- **Hardware reality (this machine):** Ryzen 7 PRO 7840U, 30 GB RAM, no discrete GPU
+  (Radeon 780M iGPU). A 7B-14B model fits comfortably in RAM; the limit is CPU speed, not
+  memory. Classification is short-output so it runs much faster than agentic coding would.
+
+**Sources:**
+- [Ollama: OpenCode integration](https://docs.ollama.com/integrations/opencode),
+  [Qwen 3 vs Mistral 2026](https://www.kunalganglani.com/blog/qwen-3-vs-mistral-2026).
+
+**Applied In:**
+- Local classification pass in the Python processing pipeline (emotion + theme tagging).
+
 ### 2026-06-24 - pathlib, functions/type hints, and a single DB front door
 
 **What Was New:**

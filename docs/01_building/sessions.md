@@ -33,6 +33,130 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-07-17 - Classifier design: tag provenance, and a pre-cutover schema rebuild
+
+**What We Worked On:**
+- Turned the classifier POC into a real, resumable pass (`src/lifebook/nlp/classify.py`)
+  that writes `entry_themes` / `entry_emotions` over the 1151 entries. Grilled the design one
+  decision at a time first; the schema fell out of the grilling, not the other way round.
+- **Tag provenance ([ADR-016]).** The load-bearing catch was the author's: going forward the
+  *app* writes these tables too, so a hand-tag is not a model suggestion, and a `status`
+  column conflates "who made this row" with "where it stands in review." Resolved to: a row
+  means the tag applies; **rejecting deletes it**; `source` (`model`/`author`) is pure
+  provenance; review state lives on the entry (`tags_classified_at` / `tags_reviewed_at`).
+  The two timestamps exist because ADR-012 allows an entry to have zero tags, so absence of
+  join rows is otherwise ambiguous.
+- **Two columns cut by the author's own test** ("a column earns its place by being filled and
+  read"): `confidence` (a 7B's self-report clusters near 0.9 regardless of correctness, noise
+  dressed as signal) and `list_version` (`tags_classified_at` vs `themes.created_at` already
+  answers its one question, and degrades correctly on a reword). `intensity` stayed, because
+  it is reading comprehension, not introspection, and the climate curve reads it.
+- **Pre-cutover, not post.** The author pushed back on treating this as a frozen-schema
+  migration. Verified every non-empty table regenerates from Git + `data/local/` (entries
+  from the assets, all label lists from CSV, `entry_types`/`relationship_types` from inline
+  seeds now moved to CSV), so nothing irreplaceable exists yet. Amended ADR-010: the cutover
+  is the first *hand-curation* (the app), not the first ingestion. So: edit `schema.sql`,
+  `build_db --force`, re-seed, re-ingest. Landed back at exactly 1151 entries, FK/integrity
+  clean.
+- **entry_types / relationship_types moved to seed CSVs** (author's question: "shouldn't
+  those be seeds like the others?"). They gained `slug`/`name`/`status`, joined
+  `_LABEL_TABLES`, and `prose.py` now matches on `slug`. This also fixed the missing-`slug`
+  drift against the English-slug convention, and makes the planned répertoire entry type a
+  CSV edit instead of a migration.
+- **Two calls per entry, not one:** the themes prompt says "be selective," the emotions
+  prompt says "catch the implicit." Opposite dispositions that a small model blends if asked
+  together, so they run separately.
+
+**What Went Well:**
+- Grilling before coding paid off twice over: the author caught the author-writes-tags case
+  (which broke my `status` design) and the pre-cutover framing (which saved a migration
+  runner we do not need yet). Both were reversals I would not have reached alone.
+- Building against structure, then verifying the model step last: the whole write path
+  (resume, model-only replacement, author-row survival, `--force`, the intensity CHECK) was
+  proven on a temp DB copy before Ollama ran, so the only thing left to trust was the model.
+- The first real dry run surfaced a genuine, fixable pattern: the model returns the French
+  `name` (`nostalgie`, `habitudes`) instead of the English slug. Added a name→slug resolver;
+  a re-run then came back with zero off-list tokens.
+
+**What Could We Do Better:**
+- Two bugs slipped past the structure tests because they only hit paths those tests did not
+  exercise: an `ambiguous column name: id` in the `--entry-id` query (the join added a second
+  `id`), and the earlier `select_entries` tests all used the `entry_id=None` branch. Exercise
+  each branch of a query builder, not just the default one.
+
+**Friction Points:**
+- Same Windows snags as before: bare `python` is the stray 2.7 (use `uv run`), the console is
+  cp1252 (`PYTHONIOENCODING=utf-8`), and MSYS paths (`/c/...`) are opaque to Windows Python,
+  so temp-DB tests needed `C:/...` paths.
+- CPU-only inference is slow (a 3-entry dry run runs past 2 minutes), so live checks ran in
+  the background while docs moved forward. The full pass will be an overnight `--commit`.
+
+**Key Takeaways:**
+- Put review state where the act happens (on the entry), and keep join rows meaning only "this
+  applies." That single move makes rejection a plain DELETE, the four tag states
+  unambiguous, and re-runs safe by construction.
+- "A column earns its place by being filled and read" is a sharp, reusable test: it cut
+  `confidence` (filled with noise) and `list_version` (read from data we already have), while
+  keeping `intensity` (filled by comprehension, read by the curve).
+- The freeze that matters is the first irreplaceable *hand-curation*, not the first import.
+  Imported data that regenerates from Git plus local sources is still pre-cutover, and worth
+  the free schema edit while the window is open.
+
+### 2026-07-05 - Local classifier POC: engine vs consumer, Qwen for French, read from the DB
+
+**What We Worked On:**
+- Untangled a privacy question ("can I run Claude Code inside Ollama?") into the real
+  distinction: **engine vs consumer**. Ollama is the engine that runs a model; Claude Code
+  and OpenCode are consumers that call an engine. For the classification pipeline the
+  classifier is a component our Python calls, so we need the engine (Ollama), not a coding
+  assistant. OpenCode has no role here. Logged this to [learnings.md].
+- **Two privacy phases, not one:** *building* the tool (with a cloud model, against
+  structure only) and *running* it (a local model, over thousands of private entries) are
+  separate data exposures. The local model exists for the running phase; helping write the
+  code touches no content. This resolved the author's worry that using Claude at all defeats
+  privacy-first.
+- **Model + hardware:** Qwen (`qwen2.5:7b`) for French. Classification only needs French
+  *comprehension* against a closed tag list, an easy task, so a small local model suffices.
+  Checked the machine: Ryzen 7 PRO 7840U, 30 GB RAM, no discrete GPU (Radeon 780M iGPU); a
+  7B fits in RAM, CPU speed is the limit, short-output classification runs fine.
+- **Built the POC** `src/lifebook/nlp/classify_poc.py` (stdlib only, urllib to Ollama):
+  loads the tag vocabulary, builds a French system prompt, calls the local model with
+  `format:"json"` + `temperature:0` + `num_ctx:8192`, and splits the returned slugs into
+  known vs invented against the allowed set (the hallucination guard).
+- **Two design corrections, driven by the author:** the entry is read from `life.db`
+  (`--entry-id`), not a `.txt`; the default is a synthetic French sample so a no-arg run
+  touches nothing private. And the tag lists are read **from the DB** (`themes`/`emotions`,
+  `status='active'`), not the seed CSV. The author caught that slug/name/definition already
+  live in the DB, which reversed my earlier "use the seed" call: the classifier is a runtime
+  client, so it reads the DB (the source-of-truth principle), and the DB row hands over the
+  `id` needed to write `entry_themes`/`entry_emotions`, so no second lookup.
+
+**What Went Well:**
+- Naming the engine/consumer split turned a confused question into a clean architecture call
+  and stopped us bolting a coding agent onto a data pipeline.
+- Verifying each step (seed/DB loading, prompt size, slug validation) without Ollama meant
+  everything up to the network call is proven; only the model step waits on the author.
+
+**What Could We Do Better:**
+- I initially recommended reading tags from the seed CSV and, before that, described the POC
+  as "reads a real entry." Both were sloppy: the first ignored that the DB already holds the
+  vocabulary + ids, the second contradicted privacy-first. The author caught both. Check
+  what the DB already stores before reaching for the CSV, and never plan to open real content
+  when structure is all that's needed.
+
+**Friction Points:**
+- Windows console is cp1252, so accented `name` values print as mojibake (`Identit�`) even
+  though the DB and the string sent to the model are correct UTF-8. Cosmetic, but a repeat of
+  the ingestion session's console-encoding snag.
+
+**Key Takeaways:**
+- Engine vs consumer: a pipeline needs the model *runtime* (Ollama), not a coding agent.
+  Privacy splits by phase, build against structure, run against content locally.
+- Runtime clients read the DB, not the seed CSVs. The CSV is the build-time origin; once the
+  DB is seeded it is the source of truth, and it carries the `id` downstream writers need.
+- Constrained classification (pick from a closed, DB-sourced list, allow zero, flag anything
+  off-list) is what makes a small local model trustworthy for French tagging.
+
 ### 2026-07-04 - Prose ingestion: Drive-as-spine, end_date for ranges, bugs caught by tests
 
 **What We Worked On:**
