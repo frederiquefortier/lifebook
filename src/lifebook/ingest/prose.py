@@ -424,7 +424,7 @@ def load(con: sqlite3.Connection, entries: list[Entry]) -> int:
     delete and insert commit together.
     """
     con.execute("DELETE FROM entries WHERE source IS NOT NULL")
-    types = {r["name"]: r["id"] for r in con.execute("SELECT id, name FROM entry_types")}
+    types = {r["slug"]: r["id"] for r in con.execute("SELECT id, slug FROM entry_types")}
     con.executemany(
         "INSERT INTO entries "
         "(date, end_date, date_precision, entry_type_id, title, content, source) "

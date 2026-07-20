@@ -30,10 +30,14 @@ CREATE TABLE config (
 
 -- ───────────────────────── Dimension / lookup tables ──────────────────────
 
--- Prose-shaped entry types (English slugs; UI labels are an app concern). Seeded below.
+-- Prose-shaped entry types. Runtime copy of data/seed/entry_types.csv.
+-- The pipeline matches on `slug`; `name` is the French label the app displays.
 CREATE TABLE entry_types (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    name       TEXT NOT NULL UNIQUE,
+    slug       TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    definition TEXT,
+    status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deprecated')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -55,10 +59,13 @@ CREATE TABLE person_aliases (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Relationship taxonomy (English slugs). Seeded below; extendable in-app later.
+-- Relationship taxonomy. Runtime copy of data/seed/relationship_types.csv.
 CREATE TABLE relationship_types (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    name       TEXT NOT NULL UNIQUE,
+    slug       TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    definition TEXT,
+    status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deprecated')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -166,6 +173,12 @@ CREATE TABLE entries (
     -- NULL for entries created later in the app. Kept so an import stays traceable.
     source         TEXT,
     nsfw_level     INTEGER NOT NULL DEFAULT 0 CHECK (nsfw_level BETWEEN 0 AND 3),
+    -- Tag-pass state. `tags_classified_at` is stamped when the classifier has processed
+    -- the entry, `tags_reviewed_at` when the author has vetted its tags in the app. Both
+    -- are needed because an entry may legitimately end up with no themes and no emotions,
+    -- so an absence of join rows cannot tell you whether the work was done.
+    tags_classified_at TEXT,
+    tags_reviewed_at   TEXT,
     created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -180,24 +193,32 @@ CREATE TABLE entry_people (
     PRIMARY KEY (entry_id, person_id)
 );
 
+-- A tag row means the tag applies. Rejecting a suggestion deletes the row, so these
+-- tables never carry a negative. `source` says who put it there and never changes;
+-- whether it has been reviewed lives on the entry (`entries.tags_reviewed_at`), because
+-- review is an act on an entry, not on one tag. The four states that result:
+--   suggested  source='model',  entry not yet reviewed
+--   confirmed  source='model',  entry reviewed
+--   rejected   the row is gone
+--   author     source='author'  (tagged by hand, true on arrival)
 CREATE TABLE entry_themes (
-    entry_id     INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
-    theme_id     INTEGER NOT NULL REFERENCES themes(id) ON DELETE RESTRICT,
-    confidence   REAL,
-    list_version INTEGER,
-    created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    entry_id   INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+    theme_id   INTEGER NOT NULL REFERENCES themes(id) ON DELETE RESTRICT,
+    source     TEXT NOT NULL DEFAULT 'model' CHECK (source IN ('model', 'author')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (entry_id, theme_id)
 );
 
+-- `intensity` (0..1) is how strongly the emotion reads in this entry; the classifier maps
+-- a coarse légère/modérée/forte onto it. valence × intensity is the emotional climate curve.
 CREATE TABLE entry_emotions (
-    entry_id     INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
-    emotion_id   INTEGER NOT NULL REFERENCES emotions(id) ON DELETE RESTRICT,
-    intensity    REAL,
-    confidence   REAL,
-    list_version INTEGER,
-    created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    entry_id   INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+    emotion_id INTEGER NOT NULL REFERENCES emotions(id) ON DELETE RESTRICT,
+    intensity  REAL CHECK (intensity IS NULL OR (intensity > 0 AND intensity <= 1)),
+    source     TEXT NOT NULL DEFAULT 'model' CHECK (source IN ('model', 'author')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (entry_id, emotion_id)
 );
 
@@ -465,12 +486,6 @@ CREATE TRIGGER trg_bucketlist_items_updated_at AFTER UPDATE ON bucketlist_items 
   WHEN OLD.updated_at = NEW.updated_at
   BEGIN UPDATE bucketlist_items SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
--- ──────────────────────── Inline static seeds ─────────────────────────────
--- Fixed code-like lists the pipeline references. Editorial/app-managed lists
--- (events, places, top_categories, people) are intentionally left empty.
-
-INSERT INTO entry_types (name) VALUES
-    ('journal'), ('birthday'), ('fun_fact'), ('prompt');
-
-INSERT INTO relationship_types (name) VALUES
-    ('family'), ('romantic'), ('friendship'), ('work'), ('school');
+-- No inline seeds. Every Git-owned list (themes, emotions, nsfw_tags, entry_types,
+-- relationship_types) is seeded from data/seed/*.csv by seed_labels.py. Editorial and
+-- app-managed lists (events, places, top_categories, people) start empty by design.

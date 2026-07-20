@@ -1,6 +1,6 @@
 """Smoke test for the life.db data-layer foundation.
 
-Covers: build (28 tables, inline seeds, user_version), label seeding counts,
+Covers: build (28 tables, empty Git-owned lists, user_version), label seeding counts,
 idempotency, the deprecate/reactivate sync rule, FK enforcement, and config seeding.
 Everything runs against temp databases; the real src/life.db is never touched.
 """
@@ -50,9 +50,9 @@ def test_build_creates_schema(tmp_path, monkeypatch):
     try:
         assert _table_count(con) == 28
         assert con.execute("PRAGMA user_version").fetchone()[0] == 1
-        # inline static seeds
-        assert con.execute("SELECT count(*) FROM entry_types").fetchone()[0] == 4
-        assert con.execute("SELECT count(*) FROM relationship_types").fetchone()[0] == 5
+        # No inline seeds any more: every Git-owned list is filled by seed_labels.
+        assert con.execute("SELECT count(*) FROM entry_types").fetchone()[0] == 0
+        assert con.execute("SELECT count(*) FROM relationship_types").fetchone()[0] == 0
     finally:
         con.close()
 
@@ -77,6 +77,8 @@ def test_seed_labels_counts(tmp_path):
         assert results["themes"] == (_seed_rows("themes.csv"), 0, 0)
         assert results["emotions"] == (_seed_rows("emotions.csv"), 0, 0)
         assert results["nsfw_tags"] == (_seed_rows("nsfw_tags.csv"), 0, 0)
+        assert results["entry_types"] == (_seed_rows("entry_types.csv"), 0, 0)
+        assert results["relationship_types"] == (_seed_rows("relationship_types.csv"), 0, 0)
         # valence / arousal / family landed for a known emotion (ADR-011)
         row = con.execute(
             "SELECT valence, arousal, family FROM emotions WHERE slug = 'joy'"

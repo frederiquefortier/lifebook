@@ -1,4 +1,5 @@
-"""Seed the label lists (themes / emotions / nsfw_tags) from data/seed/*.csv.
+"""Seed the Git-owned lists (themes / emotions / nsfw_tags / entry_types /
+relationship_types) from data/seed/*.csv.
 
 The CSVs are authoritative: a slug in the CSV is inserted/updated; a slug no longer in
 the CSV is marked deprecated, never deleted, so historical tags stay valid.
@@ -20,6 +21,8 @@ _LABEL_TABLES = [
     ("themes", "themes.csv", []),
     ("emotions", "emotions.csv", ["valence", "arousal", "family"]),
     ("nsfw_tags", "nsfw_tags.csv", []),
+    ("entry_types", "entry_types.csv", []),
+    ("relationship_types", "relationship_types.csv", []),
 ]
 
 

@@ -1,0 +1,6 @@
+slug,name,definition,status
+family,Famille,"Lien de parenté ou de filiation.",active
+romantic,Relation amoureuse,"Partenaire amoureux ou amoureuse, actuel ou passé.",active
+friendship,Amitié,"Lien d'amitié.",active
+work,Travail,"Lien professionnel : collègue, patron, client.",active
+school,École,"Lien scolaire : camarade de classe, enseignant.",active
