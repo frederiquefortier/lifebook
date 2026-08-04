@@ -1,30 +1,18 @@
 """Tag every entry's themes and emotions with the local model, writing suggestions to life.db.
 
-Runs fully local via Ollama: entry text goes only to the local model, never to any cloud
-service. Two calls per entry, on purpose:
+Runs fully local via Ollama; entry text never leaves the machine. Two calls per entry, on
+purpose: themes are selective (the subjects the entry is about), emotions are inclusive
+(every emotion the text carries, with a coarse intensity). The two jobs pull in opposite
+directions, so keeping them apart stops one temperament from bleeding into the other.
 
-  themes    "be selective": only the subjects the entry is really about (21-label list).
-  emotions  "catch the implicit": every emotion the text carries, named or not, each with a
-            coarse intensity (35-label list). The two jobs pull in opposite directions, so
-            keeping them apart stops one temperament from bleeding into the other.
+Both calls pick only from the closed vocabulary in life.db; off-list answers are dropped and
+counted. Every written row is source='model', safe to replace on a re-run. Resumable: an
+entry is done once tags_classified_at is stamped, even when it found nothing. --force redoes
+entries not yet reviewed by hand.
 
-Both calls pick only from the closed vocabulary read from life.db (active themes / emotions).
-Anything the model returns off-list is dropped and counted, never written.
-
-Every written row is source='model' (a suggestion). Review happens later in the app and is
-recorded on the entry (tags_reviewed_at), so these rows are safe to replace on a re-run.
-
-Resumable: an entry is done once entries.tags_classified_at is stamped, even when the model
-found no themes and no emotions (a legitimate outcome), so a re-run skips it. --force redoes
-entries that have not yet been reviewed by hand, replacing only their model rows.
-
-Writes nothing by default (a dry run that prints what it would do). Pass --commit to write.
-
-Usage:
-    uv run python -m lifebook.nlp.classify --sample 30          # tune: spread of 30, dry run
-    uv run python -m lifebook.nlp.classify --entry-id 42        # one entry, dry run
-    uv run python -m lifebook.nlp.classify --commit             # full pass, resumable
-    uv run python -m lifebook.nlp.classify --force --commit     # redo all unreviewed entries
+    uv run python -m lifebook.nlp.classify --sample 30      # tune on a spread, dry run
+    uv run python -m lifebook.nlp.classify --commit         # full pass, resumable
+    uv run python -m lifebook.nlp.classify --force --commit # redo all unreviewed entries
 """
 
 from __future__ import annotations
@@ -51,10 +39,7 @@ ENTRY_CHAR_BUDGET = 24000
 
 
 def load_labels(table: str) -> list[dict]:
-    """Active rows of a label list ('themes' or 'emotions') as id/slug/name/definition.
-
-    The id rides along so the writer can fill the join table without a second lookup.
-    """
+    """Active rows of a label list as id/slug/name/definition."""
     if table not in ("themes", "emotions"):
         raise ValueError(f"Unknown label table: {table!r}")
     con = connect()
@@ -109,7 +94,7 @@ def emotion_system(emotions: list[dict]) -> str:
 
 
 def _fold(text: str) -> str:
-    """Lowercase and strip accents, so 'Modérée' and 'moderee' compare equal."""
+    # Lowercase and strip accents, so 'Modérée' and 'moderee' compare equal.
     stripped = unicodedata.normalize("NFKD", text)
     stripped = "".join(c for c in stripped if not unicodedata.combining(c))
     return stripped.strip().lower()
@@ -130,7 +115,7 @@ def build_resolver(labels: list[dict]) -> dict[str, str]:
 
 
 def _fit(content: str) -> tuple[str, bool]:
-    """Trim the entry to the char budget. Returns (text, was_truncated)."""
+    # Returns (text, was_truncated).
     if len(content) <= ENTRY_CHAR_BUDGET:
         return content, False
     return content[:ENTRY_CHAR_BUDGET], True

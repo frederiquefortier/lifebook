@@ -39,6 +39,14 @@ Track future enhancements and feature ideas. Review this file during planning se
 
 ### 2026-07-04 - First-class handling for répertoires, goal-bilans, and prompts
 
+> **Répertoire resolved by [ADR-017](../01_building/decisions.md) (2026-07-20).**
+> Cross-references and quotes became a universal entry feature (a custom TipTap node, a
+> frozen excerpt plus a `lettre://id` link, indexed by a derived `entry_references` table),
+> so a répertoire is just an ordinary entry that uses it. No `repertoire` entry type.
+> Prompts already map to `entry_type = 'prompt'` and goal-bilans to the `goals` table.
+> Still open: replace the `skip` / `whole` overrides on these files with real ingestion, and
+> chase additional goal-bilan files.
+
 **Description:**
 - A set of letters are not journal prose: répertoires (curated overviews of other letters or
   of a person, e.g. 3.8, 4.5, 4.6, 5.5), goal lists with a bilan (5.1, 5.4, and the "Mai

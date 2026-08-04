@@ -33,6 +33,105 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-07-20 - Cross-references, NER provenance, a docs audit, and thinning the AI tells
+
+**What We Worked On:**
+- Four sessions across one day, starting right after the classifier work was committed.
+  No new pipeline code: the day went to design decisions, a consistency audit, and the
+  writing itself.
+- **Relationship types reworked** (author's opening question: "romantic seems weird between
+  work, school, friendship, family"). The list was mixing two axes, bond (family, romantic,
+  friendship) and context (work, school). The author kept the mix on purpose, since they
+  assign relationships by hand and the list can stay loose, but renamed `romantic` to
+  `romance` ("it's the word that doesn't fit, not the meaning") and added `community`,
+  `neighbour`, `online`, `travel` ("if work and school are there, so should be travel").
+  Nine slugs now, with every definition rewritten to open on "Lien ..." after the author
+  spotted that only `romance` broke the pattern.
+- **[ADR-017]: cross-references and quotes, and no répertoire entry type.** The question
+  started as "what entry type is a répertoire" and the author reframed it: "I would like
+  links and a way to quote other letters. But maybe all entries could have a quote block."
+  That turned a type question into a universal feature. Resolved to: a custom TipTap
+  `letterQuote` node plus an inline `letterRef`; excerpts **frozen** into the source entry
+  with the link kept alongside; links target the durable DB `id`, never the filing number or
+  the render-time letter number; Python derives an `entry_references` table from `content`,
+  the same derived-index pattern as the tag tables.
+- **Markdown vs HTML for `content`, settled on the author's own follow-up** ("since we will
+  also have special entry types with a custom structure, does it impact the decision?"). It
+  does, and it argues for Markdown: structure lives in typed columns, so `content` never
+  needs HTML's expressiveness, and the schema already scatters small prose fields (book
+  commentary, abécédaire texts) that are naturally Markdown. Principle recorded: structured
+  data in typed columns, every prose field is Markdown.
+- **[ADR-018]: people and places carry provenance, split review state, no confidence.** The
+  author asked where people and locations get extracted; the answer was spaCy NER, and they
+  immediately pushed further ("spaCy could do a first pass for location too, no open
+  question"). I wrote that up as "confidence-gated," and the author caught it on the next
+  turn: "is confidence for that still the right move? we removed it for the LLM. Who tags
+  the event?" Both instincts were right. Confidence contradicted ADR-016 (and spaCy's
+  default NER exposes no per-entity score anyway), and events are author-created, never
+  machine-tagged. Landed on a full mirror of ADR-016: `entry_people.source`,
+  `entries.place_source`, one `entities_classified_at`, and two review stamps
+  (`people_reviewed_at`, `place_reviewed_at`) because people and places are vetted in two
+  different app surfaces.
+- **Whole-repo consistency audit** ("Is there any other inconsistency hiding?"). Schema and
+  code were clean: 28 tables matching the build and the test, CSV counts matching the
+  classifier's 21-theme / 35-emotion docstring, no code referencing a dropped column. The
+  drift was entirely in prose docs: stale `confidence` mentions in `README.md` and
+  `architecture.md`, and two ADR miscitations in `database.md` (the CSV-seed pattern is
+  ADR-005, not ADR-016). Fixed. A stale `confidence` indicator in a scratch app-design note
+  was left alone, since that note is a throwaway experiment and not part of the docs.
+- **The AI-tells pass.** The author asked whether the code "seems to be only Claude/AI
+  generated." Honest answer: yes, and the loudest tell was docstring saturation, a
+  rationale-laden docstring on every function including three-line helpers like `_iso` and
+  `_fold`. Thinned `prose.py`, `classify.py`, `build_db.py`, and `db/__init__.py`, and
+  deliberately left `dates.py`, `notion.py`, `docx.py`, `seed_labels.py`, and `ollama.py`
+  mostly alone, since their docstrings carry corpus knowledge worth keeping. Wrote the rule
+  into `CLAUDE.md` so it holds for future sessions.
+- **First `.claude/settings.json` hooks**, at the author's suggestion ("maybe add an
+  after-edit action to review?"): a pre-edit deny on `data/local` and `*.db` (the data layer
+  goes through the Python tooling, never a hand edit), a docstring-density reminder on
+  `src/**.py` edits, a schema/seed staleness reminder naming the exact rebuild commands, and
+  an async `pytest` run after source edits. The author scoped the docstring hook to `src/`
+  and asked for the test hook to be async so it never blocks.
+
+**What Went Well:**
+- Two of the day's three design reversals came from the author's questions, not my drafts.
+  "Maybe all entries could have a quote block" and "is confidence still the right move" each
+  turned a narrow question into the general answer, and the second caught a contradiction I
+  had introduced one turn earlier.
+- Validating the schema by building it caught a real bug in the new constraint: a place with
+  a null `place_source` slipped through, because `NULL IN (...)` is NULL and a CHECK only
+  fails on an explicit false. Made the constraint null-safe and re-verified all six
+  invariants.
+- Auditing code and docs separately made the result readable: the system was consistent, the
+  prose describing it was not, and saying so plainly was more useful than one mixed list.
+
+**What Could We Do Better:**
+- I introduced the "confidence-gated" wording in `ingestion.md` while ADR-016 had already
+  killed confidence project-wide. Writing prose about a stage before checking the ADR that
+  governs it is how docs drift in the first place, which the audit an hour later confirmed.
+- The docstring saturation was mine to notice and I did not, even though `CLAUDE.md` and a
+  standing memory both already asked for minimal comments. The generated code did not follow
+  the project's own stated rule.
+
+**Friction Points:**
+- Glob and Grep were broken for part of the audit session, so the codebase mapping fell back
+  to shell `find`/`grep` through Bash. Workable on a bounded repo, slower than it should be.
+- The same Windows encoding snag as previous sessions: bare `python` is the stray 2.7, and
+  the console is cp1252, so anything printing accented French needs `PYTHONIOENCODING=utf-8`
+  under `uv run`.
+
+**Key Takeaways:**
+- When a special case needs a home, check whether the need is general before adding a type.
+  A répertoire is not a kind of letter, it is a letter that leans on links and quotes, and
+  every letter should be able to do that.
+- A decision recorded in an ADR has to be applied to every stage it touches, not just the
+  one it was written for. Confidence was killed once and quietly reappeared in a neighbouring
+  doc within days.
+- Validate a new CHECK by trying to violate it. SQL three-valued logic means a constraint
+  that reads correctly can still let nulls through.
+- The tells of AI authorship are in the writing, not the design. The decisions in this repo
+  hold up; the uniform docstrings did not, and the fix is selectivity rather than stripping.
+
 ### 2026-07-17 - Classifier design: tag provenance, and a pre-cutover schema rebuild
 
 **What We Worked On:**

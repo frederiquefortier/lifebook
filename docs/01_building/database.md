@@ -80,12 +80,16 @@ prose-shaped types (see `entry_types`). Structured artifacts (`books`, `alphabet
 | date_precision | TEXT |
 | entry_type_id | INTEGER |
 | place_id | INTEGER |
+| place_source | TEXT |
 | title | TEXT |
 | content | TEXT |
 | source | TEXT |
 | nsfw_level | INTEGER |
 | tags_classified_at | DATETIME |
 | tags_reviewed_at | DATETIME |
+| entities_classified_at | DATETIME |
+| people_reviewed_at | DATETIME |
+| place_reviewed_at | DATETIME |
 | created_at | DATETIME |
 | updated_at | DATETIME |
 
@@ -104,7 +108,9 @@ in the app leave it null.
 
 `place_id` → `places` = where you were for this entry (nullable; most entries are
 home or unknown). One place per entry; the geography of a trip is derived by filtering
-on the `events` tag. See [Places](#places).
+on the `events` tag. See [Places](#places). `place_source` (`model` | `author`, null
+exactly when `place_id` is null) records whether the place came from the NER pass or the
+author, the same provenance idea as `entry_people.source` ([ADR-018](decisions.md)).
 
 `title` is optional: used by the longer subject letters (and as a display label where a
 type wants one); most journal entries have none.
@@ -123,9 +129,16 @@ classifier has processed the entry (even if it found no tags), the second when t
 has vetted them in the app. See [`entry_themes` / `entry_emotions`](#join-tables-many-to-many)
 and [ADR-016](decisions.md).
 
+`entities_classified_at` / `people_reviewed_at` / `place_reviewed_at` are the same idea for
+the spaCy NER pass (people and places). One `entities_classified_at` marks that the pass ran
+(an entry may legitimately name no person and have no place, so absence of rows isn't proof
+the work was done). People and places are vetted in two separate app surfaces (the
+consolidation queue vs the map module), so each gets its own review stamp instead of sharing
+one. See [ADR-018](decisions.md).
+
 ### `entry_types`
 Normalized list of entry types, the prose-shaped types stored in `entries`. Seeded from
-`data/seed/entry_types.csv` ([ADR-016](decisions.md)):
+`data/seed/entry_types.csv` (the CSV-seed pattern of [ADR-005](decisions.md)):
 
 | Field | Type |
 |---|---|
@@ -178,7 +191,8 @@ Example: all aliases below resolve to one person (`person_id = 1`):
 
 ### `relationship_types`
 Normalized relationship taxonomy. Seeded from `data/seed/relationship_types.csv`
-([ADR-016](decisions.md)); new categories are a CSV edit and a re-seed, no schema change.
+(the CSV-seed pattern of [ADR-005](decisions.md)); new categories are a CSV edit and a
+re-seed, no schema change.
 
 | Field | Type |
 |---|---|
@@ -188,7 +202,8 @@ Normalized relationship taxonomy. Seeded from `data/seed/relationship_types.csv`
 | definition | TEXT |
 | status | TEXT |
 
-`slug` (`family`, `romantic`, `friendship`, `work`, `school`) is the stable key; `name` is
+`slug` (`family`, `romance`, `friendship`, `work`, `school`, `community`, `neighbour`,
+`online`, `travel`) is the stable key; `name` is
 the French label; `status` is `active` \| `deprecated`.
 
 ### `person_relationships`
@@ -319,7 +334,10 @@ event is a named happening ("Espagne 2016"); a place is a point on the map ("Bar
 that can recur across many events and years.
 
 Author-managed in the app (pick a point / search, or confirm an NLP-suggested place);
-not seeded from Git. Real names, so no English slug: `id` + `name`.
+not seeded from Git. Real names, so no English slug: `id` + `name`. The NER pass can *suggest*
+a place (writes `entries.place_id` with `place_source = 'model'`); the author confirms it in
+the map module. Events are different: they are author-created, never machine-tagged (see
+[Events](#events)).
 
 ### `places`
 | Field | Type |
@@ -344,6 +362,12 @@ no extra link tables.
 |---|---|
 | entry_id | INTEGER |
 | person_id | INTEGER |
+| source | TEXT |
+
+`source` (`'model'` | `'author'`) records who linked the person, exactly like the tag join
+tables: `model` for a spaCy NER suggestion (confirmed later in the consolidation queue),
+`author` for a hand assignment. Rejecting a suggestion deletes the row; review state is on
+the entry (`people_reviewed_at`). See [ADR-018](decisions.md).
 
 ### `entry_themes`
 | Field | Type |

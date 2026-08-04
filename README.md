@@ -52,7 +52,7 @@ What's missing is the system underneath the book: something that preserves the w
                                 source of truth         render engine
 ```
 
-Two writers touch the database, and neither is authoritative. The app writes human-authored data (entries, metadata, people decisions, accept/reject verdicts). Python writes machine-generated data (imported entries and confidence-gated theme/emotion suggestions). `life.db` is the truth; both are clients.
+Two writers touch the database, and neither is authoritative. The app writes human-authored data (entries, metadata, people decisions, accept/reject verdicts). Python writes machine-generated data (imported entries and theme/emotion suggestions the app later confirms). `life.db` is the truth; both are clients.
 
 ```
 repo/
@@ -100,7 +100,7 @@ Full context, alternatives, and trade-offs live in the [architectural decision r
 Tracked in [improvements.md](docs/03_planning/improvements.md).
 
 - **Ingestion.** Import the Word and Notion backlog, parsing French dates and text.
-- **Closed-set classifier.** A local LLM assigns themes and emotions with confidence and a supporting quote, measured against a small hand-labeled gold set.
+- **Closed-set classifier.** A local LLM assigns themes and emotions from a closed, versioned label list, written as suggestions a person confirms in the app.
 - **Curation app.** The React/TipTap and FastAPI capture-and-review tool.
 - **Automated layout and a web renderer.** Generate InDesign-ready exports from Python, and maybe a web edition from the same database, so regenerating a volume stops being manual.
 - **Reproducibility pass.** Parameterize the pipeline by date range and snapshot the environment so any later volume is one scripted run.

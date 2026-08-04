@@ -22,10 +22,7 @@ LIFE_DB_PATH = LOCAL_DIR / "life.db"
 
 
 def connect(path: Path | str = LIFE_DB_PATH) -> sqlite3.Connection:
-    """Open a connection to life.db with project defaults.
-
-    Enables foreign-key enforcement and returns rows as ``sqlite3.Row`` (name-indexable).
-    """
+    """Open life.db with foreign keys on and rows as sqlite3.Row."""
     con = sqlite3.connect(path)
     con.execute("PRAGMA foreign_keys = ON")
     con.row_factory = sqlite3.Row

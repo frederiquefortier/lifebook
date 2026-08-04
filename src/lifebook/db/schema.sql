@@ -167,6 +167,13 @@ CREATE TABLE entries (
                        CHECK (date_precision IN ('day', 'week', 'month', 'year')),
     entry_type_id  INTEGER NOT NULL REFERENCES entry_types(id) ON DELETE RESTRICT,
     place_id       INTEGER REFERENCES places(id) ON DELETE RESTRICT,
+    -- Who set place_id: 'model' (spaCy NER suggested it, awaiting map-module confirmation)
+    -- or 'author'. NULL exactly when place_id is NULL. Same provenance idea as
+    -- entry_people.source / the tag join tables (ADR-016, ADR-018).
+    place_source   TEXT CHECK (
+                       (place_id IS NULL AND place_source IS NULL) OR
+                       (place_id IS NOT NULL AND place_source IS NOT NULL
+                        AND place_source IN ('model', 'author'))),
     title          TEXT,
     content        TEXT NOT NULL,
     -- Provenance for bulk-imported entries: the originating .docx / Notion page.
@@ -179,15 +186,29 @@ CREATE TABLE entries (
     -- so an absence of join rows cannot tell you whether the work was done.
     tags_classified_at TEXT,
     tags_reviewed_at   TEXT,
+    -- Entity-pass (spaCy NER) state, the split-review mirror of the tag pass. A single
+    -- `entities_classified_at` marks that the NER pass ran, needed because an entry may
+    -- legitimately mention no person and have no place, so an absence of people rows / a
+    -- null place_id cannot by itself tell you the work was done. People and places are
+    -- vetted in two different app surfaces (the consolidation queue vs the map module), so
+    -- each keeps its own review stamp rather than sharing one. See ADR-018.
+    entities_classified_at TEXT,
+    people_reviewed_at     TEXT,
+    place_reviewed_at      TEXT,
     created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ───────────────────────── Join tables (many-to-many) ─────────────────────
 
+-- A row means the person is mentioned. `source` says who linked them: 'model' (spaCy NER,
+-- awaiting confirmation in the consolidation queue) or 'author'. Rejecting a suggestion
+-- deletes the row; review state lives on the entry (entries.people_reviewed_at). Same
+-- provenance model as the tag join tables (ADR-016, ADR-018).
 CREATE TABLE entry_people (
     entry_id   INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
     person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE RESTRICT,
+    source     TEXT NOT NULL DEFAULT 'model' CHECK (source IN ('model', 'author')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (entry_id, person_id)

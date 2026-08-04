@@ -25,6 +25,137 @@ Document architectural choices with context, alternatives considered, and trade-
 
 <!-- Add new entries below this line, newest first -->
 
+### ADR-018: People and places carry provenance and split review state, not confidence (2026-07-20)
+
+**Context:**
+- spaCy NER runs a first pass over imported prose to suggest people and places (the same
+  stage that runs the theme/emotion classifier). See [ingestion.md](ingestion.md).
+- The schema had no way to record that a suggestion was machine-made. `entry_people` was
+  just `(entry_id, person_id)`, and `entries.place_id` was a bare foreign key, so an
+  NER-suggested person or place was indistinguishable from a hand-assigned one, and there
+  was no anchor for a review queue.
+- [ADR-016](decisions.md) already settled this for theme/emotion tags: a `source` column,
+  rejection is deletion, review state on the entry, and no `confidence` (a small model's
+  self-report is noise). The question was whether people/places follow the same model, and
+  how review state maps given they are vetted in two different app surfaces.
+
+**Decision:**
+- **Mirror the ADR-016 provenance model.** Add `entry_people.source` and
+  `entries.place_source` (`'model'` | `'author'`). A row/`place_id` means it applies;
+  rejecting a suggestion deletes it; `source` is provenance only and never changes. No
+  `confidence`, consistent with the tag pass (spaCy's default NER exposes no per-entity
+  score anyway).
+- **Split review, shared classify.** One `entities_classified_at` marks that the NER pass
+  ran (needed because an entry may legitimately name no person and have no place, so absence
+  of rows is not proof of work). People and places are confirmed in two separate surfaces
+  (the consolidation queue vs the map module), so each keeps its own review stamp:
+  `people_reviewed_at`, `place_reviewed_at`.
+- **Events stay author-only.** Events are never machine-tagged; a named-trip header yields a
+  place suggestion, but the event is author-created in the app ([database.md](database.md#events)).
+
+**Alternatives Considered:**
+- Keep `confidence` and gate suggestions on it -> rejected: contradicts ADR-016, and spaCy
+  NER gives no usable score.
+- One shared `entities_reviewed_at` for people and places -> rejected: a mixed entry would
+  stay in one queue until both surfaces are done; the two review UIs are genuinely separate.
+- Two full classify/review pairs -> rejected: one NER pass sets both at once, so a second
+  classify timestamp is redundant.
+- No schema change, treat NER output as plain writes -> rejected: loses the model-vs-author
+  distinction and leaves review queues no anchor.
+
+**Consequences:**
+- People and places now share one provenance-and-review pattern with tags: one mental model
+  across the whole analysis stage.
+- Three new nullable columns on `entries` plus one on `entry_people`. Pre-cutover, so the
+  change is a direct `schema.sql` edit ([ADR-010](decisions.md)).
+- Resume query: `entities_classified_at IS NULL`. People queue:
+  `entities_classified_at IS NOT NULL AND people_reviewed_at IS NULL` (same shape for
+  places). A re-run replaces only `source='model'` rows on unreviewed entries.
+
+---
+
+### ADR-017: Entry cross-references and quotes, and no répertoire entry type (2026-07-20)
+
+**Context:**
+- Répertoires (letters that curate or index other letters, or survey a person, e.g. 3.8,
+  4.5) had no home. The deferred item in
+  [improvements.md](../03_planning/improvements.md) proposed either a new `repertoire`
+  entry type or a dedicated render block, left for the author to decide during the
+  special-types pass.
+- Stepping back, the need is general: any letter should be able to link to another and
+  quote from it. A répertoire is just a letter that does this heavily. That reframes the
+  question from "what type is a répertoire" to "how do entries reference and quote each
+  other, and where does that relationship live".
+- `entries.content` holds prose written in the app's editor, so its storage format is part
+  of this question (settled below: Markdown). A cross-reference is a relationship between two rows, and the DB is the single source of
+  truth, so the link cannot live only inside prose if it must be queryable and
+  integrity-checked.
+
+**Decision:**
+- **Cross-references and quotes are a universal entry feature, not a type.** No `repertoire`
+  entry type; `entry_types` stays at `journal`, `birthday`, `fun_fact`, `prompt`. A
+  répertoire is an ordinary entry that leans on the feature (an overview of other letters,
+  or of a person via that person's tag plus references).
+- **Editor:** a custom TipTap node, a `letterQuote` block, plus an optional inline
+  `letterRef` for a bare link.
+- **Serialization stays legible Markdown.** A reference becomes a normal link
+  `[label](lettre://<id>)`; a quote becomes a Markdown blockquote holding the excerpt,
+  attributed with that link. Opened raw with no app, it still reads as a quote with a
+  source.
+- **Quotes are frozen.** The excerpt text is copied into the source entry's `content`, with
+  the link kept alongside. The words survive edits or deletion of the target; the link
+  still resolves the target when it exists.
+- **Links target the durable DB `id`,** never the filing number ("3.8", which is just
+  filing) nor the render-time letter number ("Lettre #153", computed at build). The author
+  picks a letter by title or date in the app; the id is stored under the hood and resolved
+  to the current display number at render.
+- **Python derives an `entry_references(source_entry_id, target_entry_id, ...)` table** from
+  `content` on ingest/save, the same pattern as `entry_themes` / `entry_emotions`
+  ([ADR-016]): the prose is the source of truth for the link, the table is a queryable,
+  integrity-checked index, not a second source.
+- **Content stays Markdown, reinforced by the structured types.** Structure lives in typed
+  columns (bingo, goals, abécédaire, tops, books), so `content` never has to express
+  structure and stays simple prose. Those tables also scatter small prose fields across the
+  schema (book commentary, citations, abécédaire texts, labels) that are naturally plain
+  prose; making `content` HTML would leave it the lone non-Markdown prose field and force
+  two parse paths in the export. Principle: structured data in typed columns, every prose
+  field is Markdown.
+
+**Alternatives Considered:**
+- New `repertoire` entry type or dedicated render block -> the link/quote need is general to
+  every entry; a type or special render path adds a case for something that is just normal
+  prose plus references. Keep only a tag, and only if répertoires must navigate or lay out
+  differently, which they do not.
+- Live-pulled quotes (store the pointer, resolve the text at render) -> single source of
+  truth and never stale, but the raw file stops being self-contained and the quote is empty
+  if the target is missing. Rejected for durability; frozen accepts staleness in exchange
+  for a legible, standalone file.
+- Link and quote as prose only, no derived table -> "which letters point at B" needs a
+  full-text scan, integrity is unenforced, and dangling links go undetected. Rejected.
+- HTML or ProseMirror JSON for `content` -> JSON is not human-legible, the worst fit for a
+  durable archive. HTML round-trips losslessly from TipTap and holds custom nodes trivially,
+  but `content` never needs its structural expressiveness (structure is in typed tables) and
+  it would be the only non-Markdown prose field in the DB. Rejected, with a flip condition:
+  if the custom node's Markdown round-trip proves fragile in a spike, revisit HTML for
+  `content` alone.
+
+**Consequences:**
+- One general feature powers répertoires and any cross-letter citation; no schema type
+  added.
+- Raw files stay self-contained and legible; the cross-letter relationship is queryable and
+  integrity-checked; one prose format across the whole DB.
+- Trade-offs: frozen quotes can drift from their source (a later source range or hash could
+  detect it if it matters); the custom node needs a Markdown serialize/parse layer that must
+  be built and tested before it is relied on; `lettre://id` links are app-specific, so raw
+  Markdown is not fully portable to other writing tools (the frozen text and plain link
+  degrade gracefully).
+- New `entry_references` table to add to the schema during implementation (pre-cutover, so a
+  free edit).
+- Resolves the répertoire half of the 2026-07-04 improvements item; prompts already map to
+  `prompt` and goal-bilans to the `goals` table.
+
+---
+
 ### ADR-016: Tag provenance and review state, and what the join tables don't store (2026-07-17)
 
 **Context:**

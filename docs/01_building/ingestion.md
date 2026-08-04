@@ -59,12 +59,20 @@ personal time. Don't try to preserve the numbers.
 5. **Classify entry type / target table.** Map each item to its `entry_type` (`journal`,
    `birthday`, `fun_fact`, `prompt`) or to a structured table (`books`,
    `alphabets`, `bingos`, `bucketlist_items`). Often inferable from the source section;
-   default to `journal` and refine in the app. Named trips/places (*Espagne 2016*) become
-   `events` tags, not entries.
+   default to `journal` and refine in the app. A named-trip header (*Espagne 2016*) is not
+   its own entry: it is a grouping. The place in it (*Espagne*) is a location suggestion for
+   the NER pass; the *event* itself is author-created in the app, never machine-tagged (see
+   [database.md](database.md#events)).
 6. **Load.** Prose → `entries` (`nsfw_level` defaults to 0; tagged later). Structured
    types → their own tables (e.g. a book + its citations).
-7. **Stage analysis.** People / theme / emotion extraction runs over the prose entries
-   as *suggestions* (confidence-gated) for later human review. It finalizes nothing here.
+7. **Stage analysis.** People / location / theme / emotion extraction runs over the prose
+   entries as *suggestions* for later human review. People and locations come from spaCy
+   NER (`PER`, and `LOC` / `GPE` for places); themes and emotions from the classifier. Every
+   suggestion is written with `source = 'model'` and finalizes nothing: the app confirms
+   people merges (consolidation queue) and place assignments (map module), stamping
+   `entities_classified_at` on the pass and `people_reviewed_at` / `place_reviewed_at` on
+   review. No confidence score is stored (dropped project-wide, [ADR-016](decisions.md));
+   provenance plus review state carries the same weight ([ADR-018](decisions.md)).
 
 ## People & alias resolution
 

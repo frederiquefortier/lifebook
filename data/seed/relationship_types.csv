@@ -1,6 +1,10 @@
 slug,name,definition,status
 family,Famille,"Lien de parenté ou de filiation.",active
-romantic,Relation amoureuse,"Partenaire amoureux ou amoureuse, actuel ou passé.",active
+romance,Relation amoureuse,"Lien amoureux : partenaire actuel ou passé.",active
 friendship,Amitié,"Lien d'amitié.",active
 work,Travail,"Lien professionnel : collègue, patron, client.",active
 school,École,"Lien scolaire : camarade de classe, enseignant.",active
+community,Communauté,"Lien noué par une activité ou un groupe : sport, musique, bénévolat, communauté religieuse.",active
+neighbour,Voisinage,"Lien de proximité géographique : voisin, voisine.",active
+online,En ligne,"Lien noué en ligne : Discord, forums, jeux vidéo, réseaux sociaux.",active
+travel,Voyage,"Lien noué en voyage : rencontre de parcours, PVT, séjour à l'étranger.",active

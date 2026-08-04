@@ -26,7 +26,7 @@ processing layer (import + analysis), and the publication step (render to PDF).
   metadata (date, type, `nsfw_level`, tags), people/alias decisions, and accept/reject
   verdicts on the analysis suggestions.
 - **Python** writes the machine-generated data: imported entries, and *suggested*
-  themes/emotions/people (gated by `confidence`, left for the app to confirm).
+  themes/emotions/people/places (each marked `source='model'`, left for the app to confirm).
 - Neither is the source of truth. `life.db` is. Both are clients.
 
 ---
@@ -56,7 +56,7 @@ Python scripts are responsible for:
 - importing the existing writings (Word docs in Google Drive, and Notion), see
   [ingestion.md](ingestion.md);
 - cleaning;
-- extracting people;
+- extracting people and locations (spaCy NER, as suggestions);
 - detecting themes;
 - emotional analysis;
 - statistics;
@@ -80,8 +80,7 @@ data/seed/nsfw_tags.csv   slug, name, definition, status
 
 A seed script (`seed_labels.py`) loads them into the `themes` / `emotions` /
 `nsfw_tags` tables in `life.db` (the runtime copy that the join tables reference). Edit
-the CSV, re-run the seed. See [ADR-005](decisions.md) for the rationale and [database.md](database.md) for
-the `list_version` columns.
+the CSV, re-run the seed. See [ADR-005](decisions.md) for the rationale.
 
 > These three are seeded from Git because the classifier reads them (they need
 > definitions + versioning). Purely editorial lookup lists (e.g. `top_categories`)
@@ -112,8 +111,8 @@ processing layer). Packageable as a desktop app (Tauri/Electron) later if wanted
   ("is *Maman* the same as *Danielle*?").
 - Events & places: tag entries with named happenings (`events`) and a location; a
   map module to pick/confirm where you were (writes `places` + `entries.place_id`).
-- Theme/emotion review queue: accept/reject the classifier's confidence-gated
-  suggestions ([ADR-005](decisions.md)).
+- Theme/emotion review queue: accept/reject the classifier's suggestions (the
+  `source='model'` rows), stamping `tags_reviewed_at` ([ADR-016](decisions.md)).
 - Search & filter: by date, person, theme, emotion, event, place, type, `nsfw_level`.
 - Two-temporality views: a calendar timeline *and* a birthday/personal-time view.
 - Dashboard / cartography preview: live mini-versions of the book's end analytics

@@ -49,3 +49,13 @@ writes the DB.
   dashes; use periods, commas, colons, or parentheses. Avoid the AI tells: "X, not Y"
   antithesis, "it's not just X, it's Y" framing, filler adjectives, and bold scattered
   mid-sentence. Keep comments minimal and factual.
+- Docstrings and comments are selective, not automatic. A uniform rationale-laden docstring
+  on every function is itself an AI tell. Rules:
+  - No docstring on a private helper whose name and signature already say what it does
+    (`_iso`, `_fold`, `_fit`). Let it stand bare.
+  - Public functions get a one-line summary of *what*. Add a "why" line only when the
+    reason is genuinely non-obvious (a constraint, an invariant, a corpus quirk).
+  - Do not restate the signature ("Returns an int"). Keep a return note only when it names
+    tuple fields the type doesn't (`Return (known, off-list)`).
+  - Keep the domain-knowledge comments: format drift, the Notion cutover, NFC/NFD, the
+    "never dropped" invariant. Those prove the thinking was human. Cut the rest.

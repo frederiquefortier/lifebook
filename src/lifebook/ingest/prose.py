@@ -1,20 +1,13 @@
-"""Import the prose backlog (Drive letters + recent Notion-only entries) into life.db.
+"""Import the prose backlog (Drive letters + recent Notion) into life.db.
 
-Pass 1 is prose only: no people, emotions, tags, or structured specials (bingo,
-abécédaire, music tops, bucketlist). Drive is the spine; the two sources meet at a
-clean date seam (see notion.py). The pipeline per Drive file:
+Pass 1 is prose only: no people, emotions, tags, or structured specials. Drive is the
+spine; Notion picks up after a dated cutover (see notion.py). Per file:
 
-    dedup by body hash -> classify -> split on date headers -> load
+    dedup by body hash -> classify by date-header count -> split -> load
 
-A whole-number label ('Lettre N.') is the yearly 'birthday' review. Every other letter
-is classified by how many standalone date headers it holds, not by its filename number
-(the numbering drifts and is unreliable):
-  * 0 headers  -> held out (no date to store; entries.date is NOT NULL)
-  * 1 header   -> one 'journal' entry at that date (day precision)
-  * 2+ headers -> a monthly journal, split into one 'journal' entry per dated passage
-
-Nothing is dropped silently: letters with no date, and prose that appears before the
-first date header of a monthly file, are held out into a report for manual handling.
+Letters are classified by how many date headers they hold, not by their filename number
+(the numbering drifts and is unreliable). Anything with no placeable date is held out to
+a report, never dropped silently.
 
     uv run python -m lifebook.ingest.prose                 # dry run, writes report
     uv run python -m lifebook.ingest.prose --commit --db <path>
@@ -89,14 +82,10 @@ def _label(filename: str) -> str:
 
 
 def _scan(paras: list[str]):
-    """Walk paragraphs once, yielding classified events, so the skip rule lives here.
+    """Walk paragraphs once, yielding ('date', span) | ('recap', None) | ('text', para).
 
-    Yields ``('date', span)`` at each date/range header, ``('recap', None)`` when a recap
-    header ('Livre du mois :', 'WRAP UPS') is seen (its text is only counted, not used),
-    and ``('text', paragraph)`` for kept prose. Blank lines, filing markers ('Entré #184',
-    'Entré #92 (suite)'), and the body of a recap block (everything after a recap header
-    until the next date) are swallowed. Both the flat-letter and monthly paths consume
-    this, so the state machine is defined in one place instead of duplicated by hand.
+    Blank lines, filing markers, and the body of a recap block (everything after a recap
+    header until the next date) are swallowed.
     """
     skipping = False
     for text in paras:
@@ -120,7 +109,6 @@ def _holdout(source: str, prose: list[str], reason: str) -> Holdout:
 
 
 def _iso(ddmmyyyy: str) -> str:
-    """'20-05-2020' -> '2020-05-20'. Raises on a malformed override date."""
     day, month, year = (int(part) for part in ddmmyyyy.split("-"))
     return dt.date(year, month, day).isoformat()
 
@@ -138,9 +126,8 @@ def _split_by_leading_dates(
 ) -> tuple[list[Entry], list[str]]:
     """Split events where each date header opens the passage that follows it.
 
-    Returns ``(entries, preamble)``; ``preamble`` is the prose before the first date
-    header, which has no day to attach to. This is the plain monthly-journal shape,
-    shared by the default path and the preamble/section overrides.
+    Returns (entries, preamble); preamble is the prose before the first date header,
+    which has no day to attach to.
     """
     result: list[Entry] = []
     preamble: list[str] = []
@@ -170,9 +157,7 @@ _OVERRIDE_MODES = frozenset({"whole", "preamble", "defer_preamble", "end_dates",
 def _validate_override(source: str, override: dict) -> None:
     """Fail fast on a malformed hand-authored override, naming the offending file.
 
-    The overrides file is edited by hand, so the one thing a crash must report is *which*
-    entry is wrong. Checks the mode is known and the keys each mode needs are present and
-    parseable, up front, so every mode reports errors the same helpful way.
+    The overrides file is edited by hand, so a crash must report which entry is wrong.
     """
     def check_date(value: object, where: str) -> None:
         try:
@@ -358,9 +343,8 @@ def build_entries(
 ) -> tuple[list[Entry], list[Holdout], Counter]:
     """Parse both sources into entries + a hold-out list, without touching a DB.
 
-    The two source dirs are arguments (defaulting to the real asset paths) so the
-    dedup + Drive/Notion merge can be exercised against fixtures. ``overrides`` defaults
-    to the on-disk table; pass a dict to exercise the resolutions against fixtures.
+    The source dirs and overrides are arguments (defaulting to the real paths) so the
+    merge can be exercised against fixtures.
     """
     if overrides is None:
         overrides = load_overrides()

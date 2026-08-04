@@ -12,7 +12,7 @@ from . import LIFE_DB_PATH, SCHEMA_PATH, connect
 
 
 def build(force: bool = False) -> int:
-    """Build life.db; return the number of user tables created."""
+    """Build life.db from schema.sql."""
     if LIFE_DB_PATH.exists():
         if not force:
             print(f"{LIFE_DB_PATH} exists, refusing. Use --force to delete and recreate.")
