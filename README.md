@@ -1,6 +1,6 @@
 # Lifebook
 
-**Lifebook turns years of French journals and notes into one queryable SQLite archive, enriches it with NLP, and renders any date range into a print-ready book.**
+**Lifebook turns years of French journals and notes into one queryable SQLite archive, enriches it with local NLP, and renders any date range into a print-ready book.**
 
 The book is just a snapshot; the real product is the archive beneath it, built so the data outlives every tool that touches it.
 
@@ -11,9 +11,9 @@ The book is just a snapshot; the real product is the archive beneath it, built s
 ## Highlights
 
 - 🗄️ **One SQLite file holds the entire life archive.** Print, web, and exports all regenerate from it, so no rendered output is ever the original.
-- ➡️ **Entries flow one way and are never edited in place.** `SQLite → Python → Export → InDesign → PDF`. The layout tool renders the book and never writes back.
-- 📊 **A `health` tag means the same thing in 2044 as in 2024.** Themes and emotions come from fixed, versioned vocabularies, so a decade of entries actually adds up.
-- 🇫🇷 **Every entry is read in French, not translated.** People, themes, and emotions are extracted with French models and prompts, so nothing is approximated through English.
+- 🤖 **The machine proposes, the author disposes.** Every people, theme, and emotion tag is stamped `model` or `author` and waits in a review queue, so a decade of analysis never quietly becomes fact.
+- 📊 **A `health` tag means the same thing in 2044 as in 2024.** Themes and emotions come from closed, versioned vocabularies, so years of entries actually add up.
+- 🇫🇷 **Every entry is read in French, not translated.** Date parsing, NER, and classifier prompts are all French-first, so nothing is approximated through English.
 - 🔒 **Sensitive text is processed on the author's own machine.** Cloud models help build the pipeline but never see a journal entry.
 
 ## Overview
@@ -21,10 +21,12 @@ The book is just a snapshot; the real product is the archive beneath it, built s
 Lifebook runs as a one-way pipeline around a single database.
 
 1. Entries are captured in the curation app or imported from the Word and Notion backlog.
-2. Python enriches each entry with people, themes, emotions, and statistics. The NLP output is a set of suggestions the author confirms in the app.
+2. Python enriches each entry with people, places, themes, and emotions. Everything it writes is a suggestion the author confirms in the app.
 3. A chosen date range is exported, typeset in InDesign or Affinity, and printed.
 
 The data only moves forward. A typeset file is never read back into the database, so any volume can be rebuilt years later by re-running the pipeline against the same data.
+
+Where it stands: the schema and the ingestion pass are built and running, with 1151 entries loaded spanning septembre 2018 to juin 2026. The classifier is written and tested against samples but has not yet made its full pass. The curation app and the export step are next.
 
 ## Problem
 
@@ -36,7 +38,7 @@ What's missing is the system underneath the book: something that preserves the w
 
 - Centralize all personal writing in one place.
 - Preserve it in durable, open formats that stay readable for decades.
-- Analyze it automatically: people, themes, emotions, statistics.
+- Analyze it automatically: people, places, themes, emotions, statistics.
 - Publish any volume (a chosen date range) and reproduce it later from the same data.
 - Keep full ownership, local-first, with no mandatory cloud.
 
@@ -52,16 +54,20 @@ What's missing is the system underneath the book: something that preserves the w
                                 source of truth         render engine
 ```
 
-Two writers touch the database, and neither is authoritative. The app writes human-authored data (entries, metadata, people decisions, accept/reject verdicts). Python writes machine-generated data (imported entries and theme/emotion suggestions the app later confirms). `life.db` is the truth; both are clients.
+Two writers touch the database, and neither is authoritative. The app writes human-authored data (entries, metadata, people decisions, accept and reject verdicts). Python writes machine-generated data (imported entries, plus tag and entity suggestions the app later confirms). `life.db` is the truth; both are clients.
 
 ```
 repo/
   pyproject.toml  README.md  .gitignore
-  src/lifebook/{db,ingest,nlp,stats,export,api}/   # the only DB-writing package
-  frontend/                                        # React/TipTap curation app
-  data/{seed,local}/                               # seed CSVs (Git) + life.db (gitignored)
-  docs/                                            # brief, vision, architecture, ADRs, journal
-  tests/
+  src/lifebook/
+    db/       schema.sql, build, seed          # built
+    ingest/   Word + Notion, French dates      # built
+    nlp/      themes, emotions, local model    # built, full pass pending
+    stats/ export/ api/                        # planned
+  frontend/                                    # planned: React/TipTap curation app
+  data/{seed,local}/                           # seed CSVs (Git) + life.db (gitignored)
+  docs/                                        # brief, vision, architecture, ADRs, journal
+  tests/                                       # 55 tests, ingestion-heavy
 ```
 
 ### Stack
@@ -69,19 +75,19 @@ repo/
 | Layer | Role | Tech |
 |---|---|---|
 | Data | Authoritative single-file archive | SQLite (`life.db`) |
-| Processing | Import, clean, extract, analyze, export | Python 3.12, spaCy, Transformers, local LLM, uv |
+| Processing | Import, clean, extract, analyze, export | Python 3.12, spaCy, Qwen 2.5 7B via Ollama, uv |
 | Curation app | Write entries, review NLP suggestions | React + TipTap, local FastAPI |
 | Publication | Typographic polish for print | InDesign / Affinity Publisher to PDF |
 
-As a result, regenerating a past volume just re-runs the pipeline against the same database, and the layout tool never holds anything that can't be reproduced. Full schema in [database.md](docs/01_building/database.md), rationale in the [ADRs](docs/01_building/decisions.md).
+As a result, regenerating a past volume re-runs the pipeline against the same database, and the layout tool never holds anything that can't be reproduced. Full schema in [database.md](docs/01_building/database.md), rationale in the [ADRs](docs/01_building/decisions.md).
 
 ## Challenges
 
-- **Aggregating a decade of fuzzy, first-person text.** Free-form extraction gives labels that can't be compared across years (`career anxiety` one year, `professional stress` the next). Entries are classified against closed, versioned lists instead, which keeps the analysis aggregatable and measurable.
-- **French-first NLP.** Most tooling defaults to English and degrades on French. Date parsing, NER, classifier prompts, and label glosses are all tuned for French.
-- **Privacy under analysis.** The content is intimate, so the classifier that reads entries has to run locally. Cloud models help build the pipeline but never see the text.
+- **Eight years of files that drift.** The backlog was written by hand over years, so filenames, numbering, and date headers all changed shape mid-corpus. Letters are classified by how many date headers they hold rather than by their filename, and the numbering is treated as filing rather than data.
+- **Text that cannot be placed in time.** Some letters carry no usable date and no amount of parsing will fix them. They are held out to a report and resolved by hand in a small override file, because guessing a date silently corrupts an archive meant to last.
+- **Aggregating a decade of fuzzy, first-person text.** Free-form extraction gives labels that can't be compared across years (`career anxiety` one year, `professional stress` the next). Entries are classified against closed, versioned lists instead, which keeps the analysis measurable.
+- **Privacy under analysis.** The content is intimate, so the model that reads entries runs locally: Qwen 2.5 7B on Ollama, CPU-only on a laptop with no discrete GPU. Cloud models help build the pipeline but never see the text.
 - **A schema that has to last a lifetime.** It stays easy to edit now and switches to additive, numbered migrations the moment it holds irreplaceable data.
-- **Durability across decades.** No tool or format outlives a life reliably, so the archive is one open file, the pipeline is scripted, and backups follow an encrypted 3-2-1 rule.
 
 These constraints shaped nearly every decision below.
 
@@ -90,25 +96,25 @@ These constraints shaped nearly every decision below.
 Full context, alternatives, and trade-offs live in the [architectural decision records](docs/01_building/decisions.md).
 
 - **SQLite as the single source of truth** ([ADR-001](docs/01_building/decisions.md)). One portable file holds the whole archive. A client/server database would need a server and back up worse for a personal project; flat files give no relational integrity.
-- **InDesign / Affinity as a render engine only** ([ADR-003](docs/01_building/decisions.md)). The pipeline runs one way. Authoring directly in the layout tool would couple the archive to proprietary software and make it impossible to reproduce.
-- **Closed, versioned label lists** ([ADR-005](docs/01_building/decisions.md), [ADR-011](docs/01_building/decisions.md), [ADR-012](docs/01_building/decisions.md)). Themes and emotions are fixed vocabularies (CSV in Git, runtime copy in the DB). Free-form extraction was rejected because its labels can't be aggregated or measured.
-- **Local-first app and a local classifier** ([ADR-006](docs/01_building/decisions.md)). Capture and review happen offline, and private text never reaches a cloud API. A hosted app would send intimate content off the machine.
-- **French-first tooling** ([ADR-007](docs/01_building/decisions.md)). Content is stored verbatim in French and processed with French models. English-first models and translation passes both lose meaning on the real text.
+- **InDesign / Affinity as a render engine only** ([ADR-003](docs/01_building/decisions.md)). The pipeline runs one way. Authoring in the layout tool would couple the archive to proprietary software and make volumes impossible to reproduce.
+- **Provenance instead of confidence scores** ([ADR-016](docs/01_building/decisions.md), [ADR-018](docs/01_building/decisions.md)). Every machine-written tag carries `source='model'` and a review stamp, and rejecting one deletes it. Storing a small model's self-reported confidence was rejected as noise dressed up as a number.
+- **Closed, versioned label lists** ([ADR-005](docs/01_building/decisions.md), [ADR-011](docs/01_building/decisions.md), [ADR-012](docs/01_building/decisions.md)). Themes and emotions are fixed vocabularies, CSV in Git with a runtime copy in the DB. Free-form extraction can't be aggregated across years.
+- **Local-first app and a local classifier** ([ADR-006](docs/01_building/decisions.md), [ADR-007](docs/01_building/decisions.md)). Capture, review, and analysis all run offline against French models, so intimate text never reaches a cloud API and nothing is translated on the way in. Ollama keeps the model behind one local endpoint, so swapping Qwen for another French-capable model is a one-line change.
 
 ## Future Work
 
 Tracked in [improvements.md](docs/03_planning/improvements.md).
 
-- **Ingestion.** Import the Word and Notion backlog, parsing French dates and text.
-- **Closed-set classifier.** A local LLM assigns themes and emotions from a closed, versioned label list, written as suggestions a person confirms in the app.
-- **Curation app.** The React/TipTap and FastAPI capture-and-review tool.
-- **Automated layout and a web renderer.** Generate InDesign-ready exports from Python, and maybe a web edition from the same database, so regenerating a volume stops being manual.
+- **Run the classifier over the full corpus** and work the review queue, which is what turns 1151 imported entries into an analyzable archive.
+- **Curation app.** The React/TipTap and FastAPI capture-and-review tool, including the people and alias consolidation queue.
+- **Structured artifacts.** Bucketlist, bingo, yearly tops, and abécédaires have schemas but no interface yet ([ADR-019](docs/01_building/decisions.md)).
+- **Automated layout and a web renderer.** Generate InDesign-ready exports from Python, and possibly a web edition from the same database.
 - **Reproducibility pass.** Parameterize the pipeline by date range and snapshot the environment so any later volume is one scripted run.
 
 ## Lessons Learned
 
-- A label system lives or dies on where you draw the boundaries, not on the code. Most of the design work went into deciding what a theme actually is (a subject, not a mood or a feeling) so each fact has exactly one home.
-- SQLite hides sharp edges that only bite at scale: foreign keys are off per connection until you enable them, there is no native date type, and `updated_at` needs a trigger. A single shared connection helper is the cleanest place to absorb that.
-- Deferring schema migrations until real data exists kept early iteration fast, as long as the rule "never rebuild once data exists" is enforced in code rather than remembered.
-- Choosing durable formats up front (one open file, CSV seed lists, ISO-8601 dates) is a cheap decision now that pays off only decades later, which is exactly when it can't be retrofitted.
-- A src-layout that keeps the package importable only when installed means the tests exercise the real packaging, so build mistakes surface early.
+- The dangerous bugs were the quiet ones. Three separate ingestion defects deleted prose without raising anything: a regex that swallowed paragraphs containing a common French phrase, a split that dropped everything before the first date header, and a parser that returned zero pages on a blank line. Tests that assert nothing was lost caught what tests asserting correct output could not.
+- A label system lives or dies on where the boundaries are drawn, not on the code. Most of the design work went into deciding what a theme actually is, a subject rather than a mood, so each fact has exactly one home.
+- Machine output needs provenance from the first row written. Adding a `source` column early costs one column; retrofitting it means never knowing which of a decade of tags a human actually agreed with.
+- SQLite hides sharp edges that only bite later: foreign keys are off per connection until enabled, there is no native date type, and `updated_at` needs a trigger. A single connection helper is the cleanest place to absorb that.
+- Choosing durable formats up front (one open file, CSV seed lists, ISO-8601 dates) is cheap now and pays off decades later, which is exactly when it can't be retrofitted.
