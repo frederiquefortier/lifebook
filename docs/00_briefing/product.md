@@ -100,8 +100,10 @@ and surface a year's notable events. Stored as the `events` tag dimension (see
 [database.md](../01_building/database.md#events)).
 
 ### Bucketlist
-A single running list of goals, added, checked off, or removed over time, with the
-add-history preserved (e.g. "28 / 97 done, 4 removed"). Not tied to one year.
+A single running list of goals, added, completed, or retired over time, with the
+add-history preserved (e.g. "28 / 97 faits, 4 retirés"). Not tied to one year. Longer
+goals break into named steps (a continent each) or count towards a target, and a goal
+reached more than once keeps every occasion ([ADR-019](../01_building/decisions.md)).
 
 ### Yearly tops
 Each year carries one or more ranked "top" lists, and the topics and lengths vary

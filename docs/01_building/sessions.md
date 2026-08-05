@@ -33,6 +33,59 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-04 - The bucketlist, read from the real list
+
+**What We Worked On:**
+- Started from a Lovable prototype of the bucketlist and ended with [ADR-019](decisions.md),
+  the schema, and a new prompt. Two sessions on the 4th, then a write pass on the 5th once
+  the last questions were answered.
+- **The prototype was judged against the real list, not against itself.** The author pasted
+  their actual ~115 lines, and that is what broke the placeholder model open: most lines are
+  a plain goal, some have named parts that are the point of the item (an empty "Afrique :"),
+  and some are a count ("une lettre par an pendant 10 ans", 8/10). Several goals had also
+  been reached more than once, Europe seven times. Three shapes, so three tables:
+  `bucketlist_items`, `bucketlist_steps`, `bucketlist_achievements`.
+- **Vocabulary fixed on the author's word.** `active` / `completed` / `archived`, displayed
+  *Retiré*, which is the term they actually use. Nothing is deleted; an abandoned goal still
+  shows, differently.
+- **The number is the `id`.** Settled by the author's own add-history, which is written as id
+  ranges ("110-115, 4 août 2026"). The ranges are an input format, typed into each item's
+  `added_date`, not a ledger to store.
+- **Counters are derived.** The handwritten header reads "FAIT : 28 / 97" while the history
+  runs past 115, so the stored total had already drifted. Nothing about progress is stored.
+- **Bingo and bucketlist linked** after the author noticed the overlap. A cell may point at
+  one item or one step; on a linked cell the bucketlist row's `completed_date` is the single
+  truth, so there are never two checkmarks for one fact.
+- Cut from the prototype: seasons, an energy taxonomy, per-item categories, local tags.
+  Media on an achievement is deferred to [improvements.md](../03_planning/improvements.md).
+
+**What Went Well:**
+- Asking for the real content changed the design. The model that came out of the prototype
+  screens was wrong in three ways, and every one of them was visible in the first ten lines
+  of the actual list.
+- The author stopped the first write pass mid-edit ("wait! i wanted to talk about it BEFORE
+  you touch anything"), which was right. Two more rounds of questions removed `nsfw_level`
+  and changed the precision decision.
+
+**What Could We Do Better:**
+- I started editing `schema.sql` while questions were still open. The standing preference is
+  to resolve the whole decision tree first, and it had been stated before.
+- I proposed an `added_date_approx` boolean, and the author dissolved it in one line: if
+  every date carries a precision, a rough date is just a low-precision date.
+
+**Friction Points:**
+- A table-level `CHECK` was written between two column definitions in `bingo_cells`, which
+  SQLite rejects. Caught by building the schema in an in-memory database rather than by
+  reading it.
+
+**Key Takeaways:**
+- Precision expresses granularity, not doubt. A confident year and a hazy guess at a year
+  both render as a year, and the `note` field is where doubt goes if it ever matters.
+- A prototype is useful for what it gets wrong out loud. Seasons and energy ratings were
+  never in the data; seeing them proposed is what prompted saying so.
+
+---
+
 ### 2026-07-20 - Cross-references, NER provenance, a docs audit, and thinning the AI tells
 
 **What We Worked On:**

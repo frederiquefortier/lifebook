@@ -58,8 +58,9 @@ personal time. Don't try to preserve the numbers.
 4. **Clean.** Strip artifacts (encoding gremlins, stray formatting), keep the content.
 5. **Classify entry type / target table.** Map each item to its `entry_type` (`journal`,
    `birthday`, `fun_fact`, `prompt`) or to a structured table (`books`,
-   `alphabets`, `bingos`, `bucketlist_items`). Often inferable from the source section;
-   default to `journal` and refine in the app. A named-trip header (*Espagne 2016*) is not
+   `alphabets`, `bingos`). Often inferable from the source section;
+   default to `journal` and refine in the app. The bucketlist is the exception: it is small
+   enough to type by hand in the app and has no import pass ([ADR-019](decisions.md)). A named-trip header (*Espagne 2016*) is not
    its own entry: it is a grouping. The place in it (*Espagne*) is a location suggestion for
    the NER pass; the *event* itself is author-created in the app, never machine-tagged (see
    [database.md](database.md#events)).

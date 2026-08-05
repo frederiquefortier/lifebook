@@ -334,6 +334,87 @@ CREATE TABLE alphabet_items (
     updated_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- A single running list (not per year): goals added, completed, or archived over time.
+-- Hand-curated in the app; there is no import pass for it (ADR-019).
+CREATE TABLE bucketlist_items (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    text           TEXT NOT NULL,
+    -- Free commentary, valid at any status: a qualifier on a completion ('ongles galaxy'),
+    -- an aside on something still open ('vu le mal de mer, ça sera difficile'), or the
+    -- reason an item was archived. There is no separate description or motivation field.
+    note           TEXT,
+    status         TEXT NOT NULL DEFAULT 'active'
+                       CHECK (status IN ('active', 'completed', 'archived')),
+    -- The three life dates, each with its own precision. All nullable: the add-history was
+    -- kept loosely and much of it is a year or a rough month ('probablement autour du
+    -- 13 août 2021'), so the column holds the best anchor day and the precision says how
+    -- much of it to show. Distinct from created_at/updated_at, which are row stamps.
+    added_date     TEXT CHECK (added_date IS NULL OR added_date GLOB '????-??-??'),
+    added_precision TEXT NOT NULL DEFAULT 'day'
+                       CHECK (added_precision IN ('day', 'week', 'month', 'year')),
+    completed_date TEXT CHECK (completed_date IS NULL OR completed_date GLOB '????-??-??'),
+    completed_precision TEXT NOT NULL DEFAULT 'day'
+                       CHECK (completed_precision IN ('day', 'week', 'month', 'year')),
+    archived_date  TEXT CHECK (archived_date IS NULL OR archived_date GLOB '????-??-??'),
+    archived_precision TEXT NOT NULL DEFAULT 'day'
+                       CHECK (archived_precision IN ('day', 'week', 'month', 'year')),
+    -- Set only for items whose goal is a count rather than a set of named steps
+    -- ("m'écrire une lettre par an pendant 10 ans, 8/10"). Progress is then the
+    -- achievement count over this. NULL for everything else.
+    target_count   INTEGER CHECK (target_count IS NULL OR target_count > 0),
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- The named parts of an item that has them ('Amérique', 'Europe', 'Afrique', …).
+-- Only some items have steps, and an unfinished step is a row with no completed_date:
+-- an empty 'Afrique :' is the point of the item, so the row has to exist while empty.
+CREATE TABLE bucketlist_steps (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id        INTEGER NOT NULL REFERENCES bucketlist_items(id) ON DELETE CASCADE,
+    position       INTEGER,
+    label          TEXT NOT NULL,
+    -- A step is often a person or a place: one letter per proche, one village per ancestor.
+    person_id      INTEGER REFERENCES people(id) ON DELETE RESTRICT,
+    place_id       INTEGER REFERENCES places(id) ON DELETE RESTRICT,
+    status         TEXT NOT NULL DEFAULT 'active'
+                       CHECK (status IN ('active', 'completed', 'archived')),
+    added_date     TEXT CHECK (added_date IS NULL OR added_date GLOB '????-??-??'),
+    added_precision TEXT NOT NULL DEFAULT 'day'
+                       CHECK (added_precision IN ('day', 'week', 'month', 'year')),
+    completed_date TEXT CHECK (completed_date IS NULL OR completed_date GLOB '????-??-??'),
+    completed_precision TEXT NOT NULL DEFAULT 'day'
+                       CHECK (completed_precision IN ('day', 'week', 'month', 'year')),
+    archived_date  TEXT CHECK (archived_date IS NULL OR archived_date GLOB '????-??-??'),
+    archived_precision TEXT NOT NULL DEFAULT 'day'
+                       CHECK (archived_precision IN ('day', 'week', 'month', 'year')),
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- One dated thing that happened, with a caption. Many per item or per step: Europe was
+-- reached in 2015 and visited again in 2019, 2020, 2022, 2023, 2024 and 2026, and the
+-- paper-book-in-French item was done twice. completed_date says when a step first
+-- counted; these say what happened.
+CREATE TABLE bucketlist_achievements (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id        INTEGER NOT NULL REFERENCES bucketlist_items(id) ON DELETE CASCADE,
+    step_id        INTEGER REFERENCES bucketlist_steps(id) ON DELETE CASCADE,
+    date           TEXT NOT NULL CHECK (date GLOB '????-??-??'),
+    -- Much of the history is year-only, so this is not decorative.
+    date_precision TEXT NOT NULL DEFAULT 'day'
+                       CHECK (date_precision IN ('day', 'week', 'month', 'year')),
+    note           TEXT,
+    person_id      INTEGER REFERENCES people(id) ON DELETE RESTRICT,
+    place_id       INTEGER REFERENCES places(id) ON DELETE RESTRICT,
+    -- Optional link to the letter that tells the story. An achievement is a record with a
+    -- caption and stands on its own; most will never have one (ADR-019).
+    entry_id       INTEGER REFERENCES entries(id) ON DELETE SET NULL,
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Declared after the bucketlist tables because its cells reference them.
 CREATE TABLE bingos (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     year       INTEGER NOT NULL,
@@ -348,22 +429,18 @@ CREATE TABLE bingo_cells (
     "col"      INTEGER,
     label      TEXT,
     icon       TEXT,
-    checked_at TEXT,                 -- NULL = unchecked
+    -- NULL = unchecked. Ignored on a linked cell: when the cell points at a bucketlist
+    -- row, that row's completed_date is the single truth and checking the cell writes
+    -- there. Two stored checkmarks would drift (ADR-019).
+    checked_at TEXT,
+    -- A cell may stand for a whole bucketlist item ('faire un don à une association
+    -- différente chaque mois pour un an', realised through the 2024 bingo) or for one
+    -- step of a longer one. At most one of the two is set.
+    bucketlist_item_id INTEGER REFERENCES bucketlist_items(id) ON DELETE SET NULL,
+    bucketlist_step_id INTEGER REFERENCES bucketlist_steps(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
--- A single running list (not per year): goals added, checked, or removed over time.
-CREATE TABLE bucketlist_items (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    number     INTEGER,
-    text       TEXT NOT NULL,
-    status     TEXT NOT NULL DEFAULT 'active'
-                   CHECK (status IN ('active', 'done', 'removed')),
-    added_date TEXT,
-    done_date  TEXT,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (bucketlist_item_id IS NULL OR bucketlist_step_id IS NULL)
 );
 
 -- ───────────────────────────────── Indexes ────────────────────────────────
@@ -390,6 +467,11 @@ CREATE INDEX idx_top_list_items_list   ON top_list_items(list_id);
 CREATE INDEX idx_book_citations_book   ON book_citations(book_id);
 CREATE INDEX idx_alphabet_items_alpha  ON alphabet_items(alphabet_id);
 CREATE INDEX idx_bingo_cells_bingo     ON bingo_cells(bingo_id);
+
+CREATE INDEX idx_bucketlist_steps_item ON bucketlist_steps(item_id);
+CREATE INDEX idx_bucketlist_ach_item   ON bucketlist_achievements(item_id);
+CREATE INDEX idx_bucketlist_ach_step   ON bucketlist_achievements(step_id);
+CREATE INDEX idx_bucketlist_ach_date   ON bucketlist_achievements(date);
 
 -- ───────────── updated_at triggers (one per table; WHEN guard = no recursion) ─────────────
 -- Pattern: bump updated_at only when the caller didn't already change it, so the
@@ -506,6 +588,14 @@ CREATE TRIGGER trg_bingo_cells_updated_at AFTER UPDATE ON bingo_cells FOR EACH R
 CREATE TRIGGER trg_bucketlist_items_updated_at AFTER UPDATE ON bucketlist_items FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
   BEGIN UPDATE bucketlist_items SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
+
+CREATE TRIGGER trg_bucketlist_steps_updated_at AFTER UPDATE ON bucketlist_steps FOR EACH ROW
+  WHEN OLD.updated_at = NEW.updated_at
+  BEGIN UPDATE bucketlist_steps SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
+
+CREATE TRIGGER trg_bucketlist_ach_updated_at AFTER UPDATE ON bucketlist_achievements FOR EACH ROW
+  WHEN OLD.updated_at = NEW.updated_at
+  BEGIN UPDATE bucketlist_achievements SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
 -- No inline seeds. Every Git-owned list (themes, emotions, nsfw_tags, entry_types,
 -- relationship_types) is seeded from data/seed/*.csv by seed_labels.py. Editorial and

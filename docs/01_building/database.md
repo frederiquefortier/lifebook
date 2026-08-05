@@ -552,22 +552,73 @@ several citations; `reflection` optional).
 **`alphabet_items`**: `id`, `alphabet_id`, `position` (A–Z), `letter`, `word`,
 `text`. Example: `P` · *Planchette* · "Expression artistique à la suisse…".
 
+### Bucketlist
+A single **running list** (not per year): goals added, completed, or archived over time.
+Three tables, because the real list has three shapes in it (see [ADR-019](decisions.md)).
+
+**`bucketlist_items`**: `id`, `text`, `note`, `status` (`active` \| `completed` \|
+`archived`), `added_date`, `completed_date`, `archived_date`, each with its own
+precision, and `target_count`.
+
+**`bucketlist_steps`**: `id`, `item_id`, `position`, `label`, `person_id`, `place_id`,
+`status`, the same three dates and precisions. Only items that need parts have them
+("Amérique", "Europe", "Afrique", …). A step often *is* a person or a place: one letter
+per proche, one village per ancestor.
+
+**`bucketlist_achievements`**: `id`, `item_id`, `step_id`, `date`, `date_precision`,
+`note`, `person_id`, `place_id`, `entry_id`. One dated thing that happened, with a
+caption. Many per item or step: Europe was reached in 2015 and returned to in 2019,
+2020, 2022, 2023, 2024 and 2026.
+
+An item's number in the list is its `id`, assigned on insert and never reused. Nothing
+is deleted: an abandoned goal becomes `archived` and still shows, differently. The word
+shown for it in the app and the book is *Retiré*.
+
+`status` holds the current state and the dates hold the *when*. It is nearly derivable
+from them, but not quite: an item archived on a day nobody wrote down has no
+`archived_date` and is still archived. The app writes the status and its matching date
+together.
+
+**Progress derives three ways** from that one shape:
+- steps with a `completed_date` over total steps (the continents);
+- achievement count over `target_count` ("une lettre par an pendant 10 ans", 8/10);
+- plain `status` for everything else, which is most of the list.
+
+Counts like "28 / 97 completed (4 archived, excluded from the total)" are derived from
+these rows, never stored: the handwritten header already drifted out of date against a
+list that runs past 115.
+
+The add-history exists and goes back to *25 février 2020*, but it is recorded as id
+ranges ("110-115, 4 août 2026"). That is an input format, not a thing to store: each
+range is typed into the `added_date` of the items it covers. Much of it is loose
+("probablement autour du 13 août 2021"), which is what `added_precision` is for. The
+column always holds a full anchor day and the precision says how much of it to render,
+the same convention as `entries.date`. Where even the year is unknown, `added_date` is
+null.
+
+`note` carries all the free commentary at any status, whether it qualifies a completion
+("ongles galaxy"), comments on something still open ("vu le mal de mer, ça sera
+difficile") or explains an archiving. There is no separate description or motivation
+field, and **items carry no themes, emotions or events**: they are editorial artifacts,
+not entries.
+
+The list is hand-curated in the app. It is small enough that there is no import pass
+for it, unlike the prose ([ingestion.md](ingestion.md)).
+
 ### Bingo
 A 5×5 grid per calendar year; cells get checked off (nice check animation in the app).
+`bingos` stays bare: a bingo has a year and nothing else, no title and no theme.
 
 **`bingos`**: `id`, `year`.
 **`bingo_cells`**: `id`, `bingo_id`, `row`, `col`, `label`, `icon`, `checked_at`
-(null = unchecked).
+(null = unchecked), `bucketlist_item_id`, `bucketlist_step_id`.
 
-### Bucketlist
-A single **running list** (not per year): goals added, checked, or removed over time.
-
-**`bucketlist_items`**: `id`, `number`, `text`, `status` (`active` \| `done` \|
-`removed`), `added_date`, `done_date`.
-
-Counts like "28 / 97 done (4 removed, excluded from total)" and the add-history are
-derived from these rows (`added_date`, `status`, `done_date`) rather than stored as a
-separate ledger.
+A cell may point at a bucketlist row: at a whole item ("faire un don à une association
+différente chaque mois pour un an", realised through the 2024 bingo) or at one step of a
+longer one. At most one of the two FKs is set. On a linked cell `checked_at` is ignored
+and the check state comes from the bucketlist row's `completed_date`, so checking it in
+either place writes one fact. Declared after the bucketlist tables, since it references
+them.
 
 ---
 

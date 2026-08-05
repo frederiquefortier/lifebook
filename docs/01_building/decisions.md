@@ -25,6 +25,68 @@ Document architectural choices with context, alternatives considered, and trade-
 
 <!-- Add new entries below this line, newest first -->
 
+### ADR-019: The bucketlist is three tables, and the bingo borrows from it (2026-08-04)
+
+**Context:**
+- The bucketlist was a placeholder: `id`, `number`, `text`, `status`, `added_date`,
+  `done_date`. Reading the author's actual list against it, the shape was wrong in three
+  ways at once.
+- The real list holds three different kinds of line. Most are a single goal with a status
+  ("Écrire un livre"). Some have named parts that are the point of the item ("Voyager sur
+  chaque continent" with a line per continent, including an empty *Afrique :*). Some are a
+  count ("m'écrire une lettre par an pendant 10 ans", 8/10). And several completions
+  happened more than once: Europe in 2015, 2019, 2020, 2022, 2023, 2024, 2026.
+- A prototype (Lovable) suggested seasons, an energy taxonomy and per-item categories. It
+  also raised a real question: the yearly bingo and the bucketlist overlap, because a bingo
+  cell is sometimes a bucketlist goal being worked on that year.
+- The list's counters are handwritten and already stale: the header reads "FAIT : 28 / 97"
+  while the add-history runs past id 115.
+
+**Decision:**
+- **Three tables.** `bucketlist_items` (the goal), `bucketlist_steps` (its named parts, only
+  where they exist), `bucketlist_achievements` (one dated record with a caption, many per
+  item or step). See [database.md](database.md#bucketlist).
+- **Progress is derived, three ways:** completed steps over total steps, achievement count
+  over `target_count`, or plain `status`. No stored percentage, no stored counters.
+- **`active` / `completed` / `archived`,** displayed *Retiré*. Nothing is deleted; an
+  abandoned goal still shows, differently.
+- **The number is the `id`,** auto-assigned and never reused. It is already how the author
+  thinks about the list: the add-history is written as id ranges.
+- **Every date carries a precision** (`day` | `week` | `month` | `year`), on all three life
+  dates of items and steps and on the achievement date. Much of the history is loose
+  ("probablement autour du 13 août 2021"), and the existing convention already covers it:
+  store the best anchor day, let precision decide what renders.
+- **A bingo cell may link to one bucketlist item or one step.** On a linked cell the
+  bucketlist row's `completed_date` is the single truth and the cell's `checked_at` is
+  ignored, so checking it in either surface writes the same row. `bingos` stays `id`, `year`.
+- **Items carry no themes, emotions or events, and no `nsfw_level`.** They are editorial
+  artifacts, not entries. An achievement is a line in a list; the sensitive material, if
+  any, lives in the letter behind it, which already has its own grading.
+- **Hand-curated, no import pass.** ~115 lines, entered in the app.
+- **Cut:** seasons, the energy taxonomy, per-item categories, bucketlist-local tags.
+
+**Alternatives Considered:**
+- Keep one flat table and encode parts in the text -> rejected: the continents item is
+  queryable progress, not prose, and an unreached continent has to exist as a row.
+- Make an achievement an `entry` -> rejected: an achievement is a dated caption, not a
+  letter. It gets an optional `entry_id` for the times a letter does tell the story.
+- Store the counters and the add-history as their own ledger -> rejected: the handwritten
+  header already drifted. The id ranges are an input format, typed into `added_date`.
+- An `added_date_approx` boolean beside the dates -> rejected once precision went on every
+  date; a rough date is a low-precision date.
+- Let a linked bingo cell keep its own `checked_at` -> rejected: two stored checkmarks for
+  one fact drift.
+
+**Consequences:**
+- Two new tables, one rewritten, four new columns on `bingo_cells`. Pre-cutover, so this is
+  a direct `schema.sql` edit ([ADR-010](decisions.md)).
+- Every counter the book prints is computed at render time and cannot go stale.
+- Media on an achievement (the photo behind it) is out of scope for now and is logged in
+  [improvements.md](../03_planning/improvements.md).
+- Still open, deliberately: whether archived items appear in the printed book.
+
+---
+
 ### ADR-018: People and places carry provenance and split review state, not confidence (2026-07-20)
 
 **Context:**

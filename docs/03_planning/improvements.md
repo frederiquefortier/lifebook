@@ -37,6 +37,37 @@ Track future enhancements and feature ideas. Review this file during planning se
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-04 - Photos on bucketlist achievements
+
+**Description:**
+- A bucketlist achievement is a dated line with a caption ("Europe, 2015"). Most of them
+  have a photo behind them, and the printed page for the list would be far better with it.
+- Deliberately left out of [ADR-019](../01_building/decisions.md) so the model could be
+  settled without dragging in file storage.
+
+**Motivation:**
+- The list is one of the most visual sections in the book, and right now it renders as text.
+- It is also the smallest, most contained place to work out image handling, before the same
+  question arrives for entries.
+
+**Potential Approach:**
+- The `media` table was removed from the schema early on as out of scope. Bringing it back
+  for one table is the decision to make: a general `media` table keyed by row, or a plain
+  `image_path` on `bucketlist_achievements`.
+- Whatever holds the file has to respect the ownership principle: files on disk beside
+  `life.db`, backed up with it, no third-party host.
+
+**Priority:**
+- [x] Medium - Nice to have
+
+**Dependencies:**
+- Needs a decision on media storage generally, since entries will want the same thing.
+
+**Status:**
+- [x] Deferred
+
+---
+
 ### 2026-07-04 - First-class handling for répertoires, goal-bilans, and prompts
 
 > **Répertoire resolved by [ADR-017](../01_building/decisions.md) (2026-07-20).**
