@@ -11,7 +11,7 @@ The book is just a snapshot; the real product is the archive beneath it, built s
 ## Highlights
 
 - 🗄️ **One SQLite file holds the entire life archive.** Print, web, and exports all regenerate from it, so no rendered output is ever the original.
-- 🤖 **The machine proposes, the author disposes.** Every people, theme, and emotion tag is stamped `model` or `author` and waits in a review queue, so a decade of analysis never quietly becomes fact.
+- 🤖 **The machine proposes, the author disposes.** Every name, theme, and emotion tag is stamped `model` or `author` and waits in a review queue, so a decade of analysis never quietly becomes fact.
 - 📊 **A `health` tag means the same thing in 2044 as in 2024.** Themes and emotions come from closed, versioned vocabularies, so years of entries actually add up.
 - 🇫🇷 **Every entry is read in French, not translated.** Date parsing, NER, and classifier prompts are all French-first, so nothing is approximated through English.
 - 🔒 **Sensitive text is processed on the author's own machine.** Cloud models help build the pipeline but never see a journal entry.
@@ -26,7 +26,7 @@ Lifebook runs as a one-way pipeline around a single database.
 
 The data only moves forward. A typeset file is never read back into the database, so any volume can be rebuilt years later by re-running the pipeline against the same data.
 
-Where it stands: the schema and the ingestion pass are built and running, with 1151 entries loaded spanning septembre 2018 to juin 2026. The classifier is written and tested against samples but has not yet made its full pass. The curation app and the export step are next.
+Where it stands: the schema and the ingestion pass are built and running, with 1151 entries loaded spanning septembre 2018 to juin 2026. That is 402,811 words, about four novels' worth, and the corpus grows every week. The entity pass has run over all of them and found 2866 named things awaiting triage: 724 people, 625 places, 231 cultural references, and 1286 the model could not type. The theme and emotion classifier is written and tested against samples but has not yet made its full pass. The curation app and the export step are next.
 
 ## Problem
 
@@ -60,14 +60,15 @@ Two writers touch the database, and neither is authoritative. The app writes hum
 repo/
   pyproject.toml  README.md  .gitignore
   src/lifebook/
-    db/       schema.sql, build, seed          # built
+    db/       schema.sql, build, seed, curate  # built
     ingest/   Word + Notion, French dates      # built
-    nlp/      themes, emotions, local model    # built, full pass pending
+    nlp/      names: people/places/culture     # built, corpus pass done
+              themes, emotions, local model    # built, full pass pending
     stats/ export/ api/                        # planned
   frontend/                                    # planned: React/TipTap curation app
   data/{seed,local}/                           # seed CSVs (Git) + life.db (gitignored)
   docs/                                        # brief, vision, architecture, ADRs, journal
-  tests/                                       # 55 tests, ingestion-heavy
+  tests/                                       # 109 tests, ingestion-heavy
 ```
 
 ### Stack
@@ -105,7 +106,7 @@ Full context, alternatives, and trade-offs live in the [architectural decision r
 
 Tracked in [improvements.md](docs/03_planning/improvements.md).
 
-- **Run the classifier over the full corpus** and work the review queue, which is what turns 1151 imported entries into an analyzable archive.
+- **Run the classifier over the full corpus**, then work the review queues. The entity pass has already filled the name queue; triaging it is what turns 1151 imported entries into an analyzable archive.
 - **Curation app.** The React/TipTap and FastAPI capture-and-review tool, including the people and alias consolidation queue.
 - **Structured artifacts.** Bucketlist, bingo, yearly tops, and abécédaires have schemas but no interface yet ([ADR-019](docs/01_building/decisions.md)).
 - **Automated layout and a web renderer.** Generate InDesign-ready exports from Python, and possibly a web edition from the same database.

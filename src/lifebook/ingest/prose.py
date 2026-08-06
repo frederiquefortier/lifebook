@@ -403,7 +403,7 @@ def load(con: sqlite3.Connection, entries: list[Entry]) -> int:
     Idempotent: every call first clears the rows this importer owns (those with a
     ``source``) and re-inserts, so re-running to pick up a parser fix never duplicates.
     Entries created later in the app (``source`` NULL) are left untouched. Clearing an
-    imported entry cascades to its NLP tags (entry_people / entry_themes / entry_emotions);
+    imported entry cascades to its NLP tags (entry_names / entry_themes / entry_emotions);
     re-running the extractor regenerates them. Runs in the caller's transaction, so the
     delete and insert commit together.
     """

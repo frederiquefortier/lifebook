@@ -25,6 +25,202 @@ Document architectural choices with context, alternatives considered, and trade-
 
 <!-- Add new entries below this line, newest first -->
 
+### ADR-021: One `names` table, because the NER label is not reliable (2026-08-06)
+
+**Context:**
+- [ADR-020](decisions.md) routed entities by their spaCy label: `PER` to `people`, `LOC` to
+  `places`, `ORG` and `MISC` discarded. Reading the first queue by hand killed that premise.
+- The author noticed Éloi sitting in 3 entries when the raw output had him in 49. Measured
+  across the corpus, the label is a coin flip per mention:
+
+  | form | PER | LOC | MISC | truth |
+  |---|---:|---:|---:|---|
+  | Éloi | 6 | 0 | 83 | person |
+  | Rémi | 85 | 0 | 46 | person |
+  | Loubie | 0 | 49 | 9 | person |
+  | Noémie | 0 | 0 | 13 | person |
+  | V2 | 0 | 0 | 52 | person |
+
+  Keeping only `PER` therefore threw away most mentions of people the archive already knew,
+  and missed everyone never labelled `PER` at all.
+- Discarding `ORG` and `MISC` also threw away something wanted: brands, films, games,
+  series, food, institutions. The author asked to keep them as a snapshot of the period.
+- Two more defects surfaced in the same reading: 131 spans hold two names (`Zed et Ivo`), and
+  27 are a role word glued to a name (`papa sophie`).
+- And a requirement the old model could not meet: junk deleted in the app has to stay
+  deleted. `Ça` is in 432 entries, so any unreviewed one rebuilds it on the next run.
+
+**Decision:**
+- **One `names` table**, with `kind` in `person` | `place` | `culture` | `group` | `unknown`.
+  `name_aliases` and `entry_names` replace the per-type pairs. Moving something between
+  types is one column, which is what the author asked for and what three tables made
+  expensive.
+- **The label votes on the first guess, it does not route.** Any `PER` makes it a person,
+  else any `LOC` a place, else `ORG` culture, else `unknown`. Not a majority: Éloi is
+  MISC 83 to PER 6, and a majority would file him under culture. `MISC` means "no idea", so
+  `unknown` is an honest state rather than a failure, and it is where the culture arrives.
+- **`kind_source` and `name_source`** (`model` | `author`) mark what the author has settled.
+  No pass overwrites either once it is `author`.
+- **`status = 'dismissed'` is a tombstone**, and it is a stored negative. The row stays after
+  the author deletes the name, so the pass recognises the form and never proposes it again.
+  This **revises [ADR-016](decisions.md)**'s "the tables never carry a negative": that rule
+  holds for a mention, which is per-entry and covered by the review stamp, but not for a
+  name, whose junk-ness is a corpus-wide fact. It is the only negative in the schema.
+- **Spans are split** on conjunctions (`et`, `&`, `pis`) and on a leading role word.
+  `Zed et Ivo` is two people; `Alma & son chum` is `Alma` plus a role phrase left whole
+  for the relationship layer; `papa sophie` is two.
+- **And trimmed of the words that came along with the name.** `texté Zed`, `Milo ensemble`
+  and `Rémi à la` are one name plus noise, not names. Two signals are needed and neither
+  is sufficient alone: part of speech catches the function words (`Ça` is a `PRON` 231 times
+  in the corpus), and case catches the rest, because `texté` tags as a `NOUN` in context and
+  only "a lowercase word beside a capitalised one is not part of a French name" removes it.
+  Lowercase particles that carry surnames (`de`, `van`, `von`) are kept, so `Vincent van
+  Gogh` survives, and a span is never emptied: an all-lowercase name keeps its words, and
+  pure junk survives to be dismissed by hand rather than vanishing on its own. This is why
+  the `morphologizer` and `attribute_ruler` stay in the pipeline; the corpus still runs in
+  about 1.5 minutes. Trimming works on whitespace-delimited words rather than tokens, or it
+  cuts hyphenated names in half (see [bugs.md](../02_fixing/bugs.md), 2026-08-06).
+- **Views (`v_people`, `v_places`, `v_culture`, `v_name_queue`) keep the unified table a
+  storage decision**, so the app still asks for people and never writes a `kind` filter.
+- **Triggers enforce what the foreign keys cannot**: `person_relationships` and
+  `person_avatars` must point at a row whose `kind` is `person`, a person cannot stop being
+  one while those rows exist, and coordinates only exist on a place.
+- **Merge and split are first-class operations** (`lifebook.db.curate`), because both are
+  judgements the pass cannot make. Merging folds rows together, moves their mentions, and
+  can keep the dropped spellings as aliases, which is right for a real variant (`sam` into
+  `Sam`) and wrong for a bad span, since `ensemble` is not a way of writing Milo's name.
+  `--drop-aliases` discards them; the mention survives either way, which is the point of
+  merging rather than dismissing. Splitting moves chosen mentions onto a new row, since the
+  entries are the only evidence for which of two people was meant.
+- **A spelling may belong to several rows, and the pass says so instead of guessing.** Two
+  people really called Rémi both answer to `Rémi`, and nothing in the text separates
+  them. The resolver takes the row with the most mentions, deterministically, and
+  `curate conflicts` lists every ambiguous spelling. Naming the new row something else
+  removes the ambiguity by construction.
+
+**Alternatives Considered:**
+- Keep three tables and add a move operation -> rejected: "move" becomes real code that has
+  to re-point every join row and be right, and every consumer keeps three tables in mind.
+- Tag brands inside `people` with a kind -> rejected: a `people` row implies a face to draw,
+  a relationship and a tile in the mosaic. One forgotten filter and a McFlurry gets an avatar.
+- Majority vote on the label -> rejected: files Éloi under culture. See above.
+- Feed `MISC` into `people` -> rejected: 1590 forms of mostly junk, and unlike the people
+  tail the junk here is *more* frequent than the signal, so ranking would not bury it.
+- Delete the row on dismissal -> rejected: it comes straight back. This is the requirement
+  that forced a stored negative.
+
+**Consequences:**
+- Supersedes most of [ADR-020](decisions.md), a day old. What survives from it: nothing is
+  dropped for being rare or lowercase, the row takes its commonest spelling, every spelling
+  is kept as an alias, and no geocoding in the pass.
+- The first unified pass: 2866 names from 1151 entries, 7490 links, 3011 aliases. 724
+  person, 625 place, 231 culture, 1286 unknown. Éloi is 49 entries instead of 3, and span
+  trimming removed 418 rows that were a name plus a stray word.
+- The triage burden is real and moves to the author: 2021 names appear once. That is the
+  deliberate trade for never silently losing a `mamy` or a `Noémie`.
+- Ranking no longer suffices on its own. `Ça` leads the queue at 432 entries, so the top is
+  junk rather than signal, and dismissal is what makes the queue converge.
+- `entries` loses `people_reviewed_at` and `place_reviewed_at` for one `names_reviewed_at`:
+  one table, one queue, one stamp.
+- The resolver can no longer assume a spelling has one owner. It used to take whichever row
+  it read first, which would have sent every future `Rémi` to a coin-flip winner with no
+  trace.
+
+---
+
+### ADR-020: Places are a join table, and `people` is a working set (2026-08-06)
+
+> **Largely superseded by ADR-021 the same day**, once the code met the data. The label-based
+> routing here is wrong; the working-set model, the no-filtering rule, the commonest-spelling
+> naming and the alias handling all carried forward.
+
+**Context:**
+- The NER pass specified in [ADR-018](decisions.md) had no code. Writing it forced two
+  questions the earlier ADR had assumed away.
+- **Places.** `entries.place_id` was a single foreign key, but NER finds every place the
+  prose names, and a re-run had nowhere to put a second one. The two things were also being
+  conflated: NER extracts places *mentioned*, while `place_id` and the map spread in
+  [product.md](../00_briefing/product.md) mean where the author *was*. An entry that says
+  "j'aimerais aller au Japon" mentions Japan and happened in a kitchen.
+- **People.** `entry_people` needs a `person_id`, so something has to turn a surface string
+  into a `people` row. spaCy hands over strings: `Maman`, `Camille`, `Camille-Ève` and `M-E` are
+  four strings and possibly one person.
+
+**Decision:**
+- **`entry_places(entry_id, place_id, source)`**, an exact mirror of `entry_people`. Drop
+  `entries.place_id` and `entries.place_source`; keep `place_reviewed_at` on the entry.
+  Several places per entry, rejection deletes the row, no negative is ever stored. Being
+  somewhere stops being a stored distinction and becomes the rule applied at review: keep
+  the places you were at, delete the ones you only wrote about.
+- **`people` is a working set, not a curated list.** The pass creates one row per distinct
+  folded surface form and links it `source='model'`. The consolidation queue merges them,
+  and merging is what writes `person_aliases`, which then resolves that spelling directly on
+  the next run. The alias table becomes a resolver that grows instead of a form to fill in.
+- **Nothing is filtered out. Every `PER` span gets a row**, including a name seen once and
+  including a lowercase one. Queue relief comes from *ranking* by mention count, never from
+  dropping.
+- **The row is labelled with the commonest spelling, not the first one.** Creating the row
+  from whichever mention came first by date filed the second most-present person in the
+  archive under a lowercase variant used 6 times against 197. The pass reads the whole
+  corpus, then relabels.
+- **`display_name` is the author's field, and `name_source` says whose it is.** `'model'`
+  means the pass chose it and a later pass may choose again; `'author'` means it was edited
+  in the app and is never overwritten. Same two values as every other provenance column in
+  the schema. `places.name_source` mirrors it.
+- **Every spelling seen becomes an alias, including the displayed one.** Otherwise renaming
+  a person in the app silently breaks resolution: the resolver is built from display names
+  and aliases, so relabelling `Val` to `Valentine` would leave `Val` matching nothing and it
+  would return as a brand new person on the next pass. Recording all of them makes the
+  rename safe and keeps the mention. `place_aliases` mirrors `person_aliases` for the same
+  reason, since the map module renames places (`Mtl` to `Montréal`) just as often.
+- **`fr_core_news_lg`, and no geocoding.** `places` rows carry a name and null coordinates;
+  the map module fills those in at review. The pass stays offline.
+
+**Alternatives Considered:**
+- Keep the single `place_id`, filled from body mentions -> rejected: fills the map with
+  places never visited, a wrong answer that looks like a right one.
+- Keep `place_id`, fill it only from a named-trip header -> rejected: correct but tiny, and
+  it leaves every other mention with nowhere to go.
+- Keep `place_id` *and* add `entry_places` -> rejected: two mechanisms for one subject, and
+  a review UI that has to explain the difference.
+- A staging `entity_mentions` table, promoted into `people` by hand -> rejected: keeps
+  `people` pristine at the cost of entering every alias as a separate deliberate act, and
+  the surface form is already preserved as the auto-created row's `display_name`.
+- Skip surface forms seen once corpus-wide -> rejected: silently drops real people, the same
+  class of quiet loss as the ingestion defects that deleted prose without raising anything.
+- Skip lowercase spans, on the grounds that a French proper noun is capitalised -> **tried,
+  measured, rejected.** It looked like a well-formedness rule rather than a frequency one,
+  and it removed a fifth of the model's output. Checking what it actually dropped: 163
+  distinct forms, 143 of which appear nowhere capitalised. Most are verbs and stray words,
+  but `mamy` is in there, written twice in 402,811 words and never with a capital. The
+  writing is informal, so case is not a reliable signal of a name, and the rule erased a
+  grandmother to remove junk that the ranking already handles.
+
+**Consequences:**
+- `people` holds 784 rows after the first pass, of which 540 are mentioned once. It is
+  meaningless as a count of "people in my life" until the queue is worked, and that is the
+  intended state, not a defect.
+- Measured after the first full pass: zero common-word false positives in the top 100 rows
+  of the ranked queue, 5 across all 784, and the top 73 rows carry 62% of all mentions. The
+  junk sinks on its own, which is what makes ranking a sufficient answer to the tail and why
+  no filter is needed.
+- `entry_people.person_id` is `ON DELETE RESTRICT`, so rejecting a false positive means
+  clearing its join rows first. A wart the consolidation UI has to absorb.
+- After the first pass: 811 person aliases across 784 people, 26 of whom are written more
+  than one way (`Val` / `val` / `Éli`, `Naïa` / `Naia`). Those are free merges the queue no
+  longer has to ask about.
+- The app must set `name_source = 'author'` whenever it writes `display_name`, and add the
+  new spelling as an alias if it is not one already. Nothing enforces that at the schema
+  level; it is a contract the curation app has to keep.
+- Two people who share a first name collide into one row, and splitting is much harder than
+  merging: it means deciding, entry by entry, which one each mention was. Logged in
+  [improvements.md](../03_planning/improvements.md) as an app feature.
+- Dropping the columns needed a rebuild rather than an `ALTER`, since SQLite refuses
+  `DROP COLUMN` on a column named in a table CHECK. Free now, a migration after the cutover
+  ([ADR-010](decisions.md)).
+
+---
+
 ### ADR-019: The bucketlist is three tables, and the bingo borrows from it (2026-08-04)
 
 **Context:**
@@ -88,6 +284,11 @@ Document architectural choices with context, alternatives considered, and trade-
 ---
 
 ### ADR-018: People and places carry provenance and split review state, not confidence (2026-07-20)
+
+> **Split review superseded by ADR-021 (2026-08-06).** People, places and culture became one
+> `names` table, so `people_reviewed_at` and `place_reviewed_at` collapse into a single
+> `names_reviewed_at`: one table, one queue, one stamp. The provenance half of this ADR
+> stands, and `entry_names.source` carries it.
 
 **Context:**
 - spaCy NER runs a first pass over imported prose to suggest people and places (the same

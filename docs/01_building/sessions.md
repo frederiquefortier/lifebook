@@ -33,6 +33,171 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-06 - Reading the queue, and rebuilding around it
+
+**What We Worked On:**
+- The NER pass shipped in the morning, then the author read its output and it came apart.
+  [ADR-021](decisions.md) replaces most of [ADR-020](decisions.md), written the same day.
+- **The author found it by reading, not by testing.** "Éloi is in 49 entries in the culture
+  list, but only 3 in the people queue." Measured across the corpus, the spaCy label turned
+  out to be a coin flip per mention: Éloi `MISC` 83 / `PER` 6, Loubie `LOC` 49 / `PER` 0,
+  Noémie and V2 `MISC` only. Routing on the label was the premise of ADR-020 and it is wrong.
+- **One `names` table** with a `kind` (person / place / culture / group / unknown), plus
+  `name_aliases` and `entry_names`. Moving something between types, which the author asked
+  for, is now one column instead of re-pointing join rows across three tables.
+- **The label votes, it does not route.** Any `PER` wins, else `LOC`, else `ORG`, else
+  `unknown`. Not a majority: that would file Éloi under culture.
+- **Dismissal became a stored negative**, revising [ADR-016](decisions.md). The author's
+  requirement was plain: delete junk in the app and it must not come back. `Ça` is in 432
+  entries, so any unreviewed one rebuilds it. `status = 'dismissed'` keeps the row as a
+  tombstone the pass recognises.
+- **Spans are split**: `Zed et Ivo` is two people, `papa sophie` is two, `Alma & son chum`
+  is a person plus a role phrase left for the relationship layer.
+- Views (`v_people`, `v_places`, `v_culture`) so the frontend still asks for people, and
+  triggers to enforce what a foreign key cannot: only a person gets a relationship or a face.
+- **`lifebook.db.curate`**, added once the author asked for two more things the pass cannot
+  do: split one name across two people, and keep a mention while trimming the stray word the
+  span swallowed (`Milo ensemble`). The second turned out to be a merge, since the dropped
+  spelling survives as an alias and the bad span then resolves correctly forever.
+- **The split exposed a resolver bug.** Two rows can legitimately answer to `Rémi`, and
+  `build_resolver` used `setdefault`, so it took whichever it read first and sent every future
+  mention there with no trace. It now takes the row with the most mentions, and
+  `curate conflicts` lists every ambiguous spelling.
+- **Then the author rejected the fix.** Keeping `ensemble` as an alias of Milo was storing a
+  lie: it is not a way of writing his name, it is one word too many, and the pass would repeat
+  it forever. So the spans are trimmed at extraction instead, which removed the junk rows and
+  fixed `texté Zed`, `texté Sacha` and `Rémi à la` at the same time.
+- **The trimming then cut `Anna-Lou` down to `Anna-`** in 18 entries, because spaCy tags the
+  `Lou` token as a `PRON` and the cut landed inside the word. Trimming now works on
+  whitespace-delimited words, never on tokens. Logged in
+  [bugs.md](../02_fixing/bugs.md).
+
+**What Went Well:**
+- The author read the queue as a user, not as a reviewer of code. Every defect this session
+  came from looking at actual rows: the `val` display name, the Éloi undercount, brands
+  worth keeping, junk that must stay deleted. None of it was reachable from aggregates, and
+  the test suite was green through all of it.
+- Measuring before proposing. The label-instability table took one query and settled an
+  architecture question that would otherwise have been an argument about taste.
+- Being pre-cutover paid for itself. Three full rebuilds in one day, each reproducing the
+  corpus exactly, made a schema rewrite a normal afternoon rather than a migration project.
+
+**What Could We Do Better:**
+- ADR-020 was written with confidence about a premise nobody had tested. The label being
+  unreliable is not an exotic finding; one query against real data would have caught it
+  before the ADR rather than a day after.
+- I built people and places as mirrors and called the symmetry elegant. It was the wrong
+  symmetry: the real insight was that they are the same table, and the mirroring made that
+  harder to see.
+
+**Friction Points:**
+- Backticks inside a double-quoted bash string ran as a command substitution and silently
+  emptied part of a generated file. Heredocs for anything with markdown in it.
+- Part of speech is only meaningful in context, and I checked it on isolated strings first:
+  `texté` reads as a `NOUN` alone but the corpus disagrees per sentence. Same mistake as
+  testing NER on a made-up sentence, two sessions running. The trimming tests are written as
+  whole sentences for that reason.
+
+**Key Takeaways:**
+- A green test suite says the code does what it was told. It cannot say the instruction was
+  right. Reading a hundred real rows found four defects that 93 tests did not.
+- Ranking is not a universal answer to noise. It worked for people, where junk was rare, and
+  fails for the full name list, where `Ça` outranks everything real. When noise outranks
+  signal, the queue needs a delete that sticks.
+- When a schema needs an operation to move data between two tables, it is often one table
+  with a column. The request for a "move" was the design telling us it was wrong.
+- An alias is a claim that someone is called that. Using it as a dumping ground for bad spans
+  would have made the resolver better and the data false, and the author caught it because
+  they read the alias column as a sentence about a person rather than as a lookup key.
+
+---
+
+### 2026-08-06 - The people and places NER pass
+
+**What We Worked On:**
+- The entity pass, from no code and no `spacy` dependency to 784 people and 713 places
+  extracted from all 1151 entries. Design settled by grilling first, then built in one go.
+- **[ADR-020]: places are a join table, people are a working set.** Two questions ADR-018
+  had assumed away, both found by trying to write the code.
+- **`entries.place_id` was wrong and had to go.** A single column cannot hold what NER finds,
+  and a re-run had nowhere to put a second place. Worse, it conflated two things: NER
+  extracts places *mentioned*, `place_id` meant where the author *was*. New `entry_places`,
+  an exact mirror of `entry_people`.
+- **Everything gets a row, the queue is ranked.** No cutoff of any kind, after one was tried
+  and thrown out (below).
+- Rebuilt `life.db` and re-ingested to drop the columns, then ran the pass. `fr_core_news_lg`,
+  no geocoding, 1.6 minutes for the corpus. 784 people and 713 places, 540 named once.
+- **Rows are labelled with the commonest spelling.** Reading the top 50 of the queue is what
+  surfaced it: the row took whichever mention came first by date, so the second most-present
+  person in the archive was filed under a lowercase variant written 6 times against 197.
+- **`display_name` is the author's field, and every spelling is kept as an alias.** The
+  author's point, and it caught a latent bug: the resolver is built from display names plus
+  aliases, so renaming someone in the app would have left the old spelling matching nothing
+  and it would have come back as a new person on the next pass. Now `name_source` says whose
+  choice the name is, and all spellings are recorded, the displayed one included.
+  `place_aliases` was added to mirror it, since the map module renames places too.
+
+**What Went Well:**
+- The author's own instinct settled the places question. The proposal on the table was a
+  narrow header-only rule; they asked "can't we do like people, suggested and discarded if
+  they don't fit", which was simply the better model. The correction needed was only about
+  the mechanism: rejections are not remembered by `source`, they survive because a reviewed
+  entry is never touched again.
+- Measuring the corpus before deciding, twice. The capitalised-token distribution (1463
+  distinct, 868 seen once) sized the alias problem before any code, and the ranked-queue
+  check afterwards confirmed the design: zero common-word false positives in the top 100
+  rows, 5 across all 784. The junk sinks on its own.
+- Re-ingestion reproduced the corpus exactly: 1151 entries, 402,811 words, same span, same
+  character count. A rebuild is genuinely cheap while that holds.
+- Printing the top 50 of the queue found two bugs that every aggregate check had missed. The
+  counts, the orphan check and the false-positive rate were all clean; the defects were in a
+  single column nobody had thought to look at, and in what happens after the author edits it.
+- The author read the queue as a *user of the app that does not exist yet* ("display_name
+  should be the name that can be edited... if it's machine set, then it should also be an
+  alias"), which is where the rename bug came from. Nothing in the pass or its tests would
+  have surfaced it, because the pass never renames anything.
+
+**What Could We Do Better:**
+- **A filter went in that the author had already ruled out.** Seeing junk in the tuning
+  output, I dropped every lowercase span on the grounds that a French proper noun is
+  capitalised, and presented it as a well-formedness rule rather than the frequency cutoff
+  that had been rejected. The author asked the right question, "are we losing people with
+  that", and the measurement answered it: of 163 dropped forms, 143 appear nowhere
+  capitalised in the corpus, and one of them is `mamy`, written twice in 402,811 words and
+  never with a capital. A grandmother deleted to tidy up a queue. Reverted, and the numbers
+  above are the re-run. The lesson is not "measure afterwards", it is that dressing a
+  rejected decision in new vocabulary does not make it a different decision.
+- An NSFW word from the corpus was used as a junk example in a test, straight out of the
+  dry-run output. Extraction output is entry content and needs the same handling as the
+  entries themselves.
+- The schema test had been asserting `== 28` tables since the bucketlist commit and was
+  failing before this session started. Nobody noticed because the suite was not run. It is
+  now derived from `schema.sql` instead of hand-pinned, the same trick already used for the
+  seed CSVs.
+- The first cut of the article-stripping regex turned the surname `D'Amour` into `Amour`.
+  Caught by trying it on real-looking names rather than by reading it.
+
+**Friction Points:**
+- `uv add spacy` resolved a `typer` without `click`, so `import spacy` failed on its own CLI
+  import. Adding `click` explicitly fixed it.
+- SQLite refuses `DROP COLUMN` on a column named in a table CHECK, which `place_source` was.
+  No `ALTER` path, so the change needed a full rebuild plus re-ingestion.
+- French NER quality on informal prose is mediocre in isolation: a synthetic test sentence
+  tagged `Camille-Ève` as a location. On the real corpus it was much better, which is a
+  reminder that a made-up sentence is not a test.
+
+**Key Takeaways:**
+- Writing the code is what audits the ADR. Both flaws in ADR-018 were invisible while it was
+  prose and obvious the moment something had to insert a row.
+- A tail of junk is not a reason to filter. Rank instead, and let the shape of the data
+  decide: 62% of mentions sit in the top 73 rows and the top 100 hold no false positives at
+  all, so the noise never surfaces and costs nothing to keep.
+- Case is not a signal in informal writing. The corpus is typed the way a person types, not
+  the way a corpus of news articles is written, and a rule borrowed from clean prose deletes
+  what makes this one personal.
+
+---
+
 ### 2026-08-05 - Avatars, and parking the multi-user idea
 
 **What We Worked On:**

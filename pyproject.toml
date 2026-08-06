@@ -3,7 +3,11 @@ name = "lifebook"
 version = "0.1.0"
 description = "Lifebook, a durable autobiographical system. The Python package is the single writer of life.db (SQLite), the source of truth."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "click>=8.4.2",
+    "fr-core-news-lg",
+    "spacy>=3.8.14",
+]
 
 [dependency-groups]
 dev = ["pytest>=8"]
@@ -18,3 +22,6 @@ packages = ["src/lifebook"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.uv.sources]
+fr-core-news-lg = { url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_lg-3.8.0/fr_core_news_lg-3.8.0-py3-none-any.whl" }

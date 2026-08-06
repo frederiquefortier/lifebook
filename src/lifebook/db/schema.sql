@@ -42,21 +42,51 @@ CREATE TABLE entry_types (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Canonical people; each individual exists exactly once.
-CREATE TABLE people (
+-- Every named thing the writing mentions: people, places, and the culture around them
+-- (brands, books, films, games, series, artists, food, institutions). One table because the
+-- NER label is not reliable enough to route on. The same person comes back as PER, LOC and
+-- MISC across mentions (Éloi: MISC 83 times, PER 6), so the type cannot be a per-mention
+-- decision. It is a property of the name, guessed once and corrected by hand (ADR-021).
+--
+-- `kind` is that correction, and moving something between types is this one column. `unknown`
+-- is where a name lands when nothing but MISC ever pointed at it, and it is an honest state,
+-- not a failure: most of the culture arrives that way.
+--
+-- `status = 'dismissed'` is a tombstone. Junk is deleted in the app, but the row stays so the
+-- pass recognises the form and never proposes it again. Without it, deleting 'Ça' means it
+-- returns from any of its 432 unreviewed entries on the next run. This is the one place the
+-- schema stores a negative, and it is per-name, not per-mention (revises ADR-016).
+--
+-- `lat` / `lng` / `place_kind` only mean anything for a place, and the CHECKs say so.
+CREATE TABLE names (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     display_name TEXT NOT NULL,
+    -- Who chose display_name: 'model' picked the commonest spelling and a later pass may
+    -- pick again, 'author' set it by hand and no pass overwrites it.
+    name_source  TEXT NOT NULL DEFAULT 'model' CHECK (name_source IN ('model', 'author')),
+    kind         TEXT NOT NULL DEFAULT 'unknown'
+                     CHECK (kind IN ('person', 'place', 'culture', 'group', 'unknown')),
+    kind_source  TEXT NOT NULL DEFAULT 'model' CHECK (kind_source IN ('model', 'author')),
+    status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'dismissed')),
+    lat          REAL CHECK (lat IS NULL OR kind = 'place'),
+    lng          REAL CHECK (lng IS NULL OR kind = 'place'),
+    -- home / city / country / venue, for map zoom and clustering.
+    place_kind   TEXT CHECK (place_kind IS NULL OR kind = 'place'),
     created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Alternate names that resolve to one person (Mom / Maman / Danielle -> one row).
-CREATE TABLE person_aliases (
+-- Every spelling that resolves to one name (Mom / Maman / Danielle, Ozone / Café Ozone,
+-- Google / google). The NER pass records all of them, including the one currently used as
+-- `display_name`: that is what lets the author rename a row without the old spellings
+-- ceasing to resolve and arriving again as a brand new row on the next pass.
+CREATE TABLE name_aliases (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    name_id    INTEGER NOT NULL REFERENCES names(id) ON DELETE CASCADE,
     alias      TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (name_id, alias)
 );
 
 -- Relationship taxonomy. Runtime copy of data/seed/relationship_types.csv.
@@ -71,9 +101,11 @@ CREATE TABLE relationship_types (
 );
 
 -- How a relationship evolves over time; one person may hold several at once.
+-- person_id points at a names row whose kind is 'person'; a trigger enforces that, since a
+-- foreign key can only check the row exists (ADR-021).
 CREATE TABLE person_relationships (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
-    person_id            INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    person_id            INTEGER NOT NULL REFERENCES names(id) ON DELETE CASCADE,
     relationship_type_id INTEGER NOT NULL REFERENCES relationship_types(id) ON DELETE RESTRICT,
     start_date           TEXT,
     end_date             TEXT,
@@ -94,7 +126,7 @@ CREATE TABLE person_relationships (
 -- old volumes keep the mistake.
 CREATE TABLE person_avatars (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    person_id      INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    person_id      INTEGER NOT NULL REFERENCES names(id) ON DELETE CASCADE,
     effective_date TEXT NOT NULL CHECK (effective_date GLOB '????-??-??'),
     composition    TEXT NOT NULL,
     created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -152,17 +184,6 @@ CREATE TABLE events (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Geographic points: the map module backbone. App-managed; not seeded.
-CREATE TABLE places (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    name       TEXT NOT NULL,
-    lat        REAL,
-    lng        REAL,
-    kind       TEXT,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
 -- Kinds of yearly "top" list (songs, games, ...). App-managed select-or-add; not seeded.
 CREATE TABLE top_categories (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -187,14 +208,6 @@ CREATE TABLE entries (
     date_precision TEXT NOT NULL DEFAULT 'day'
                        CHECK (date_precision IN ('day', 'week', 'month', 'year')),
     entry_type_id  INTEGER NOT NULL REFERENCES entry_types(id) ON DELETE RESTRICT,
-    place_id       INTEGER REFERENCES places(id) ON DELETE RESTRICT,
-    -- Who set place_id: 'model' (spaCy NER suggested it, awaiting map-module confirmation)
-    -- or 'author'. NULL exactly when place_id is NULL. Same provenance idea as
-    -- entry_people.source / the tag join tables (ADR-016, ADR-018).
-    place_source   TEXT CHECK (
-                       (place_id IS NULL AND place_source IS NULL) OR
-                       (place_id IS NOT NULL AND place_source IS NOT NULL
-                        AND place_source IN ('model', 'author'))),
     title          TEXT,
     content        TEXT NOT NULL,
     -- Provenance for bulk-imported entries: the originating .docx / Notion page.
@@ -207,32 +220,29 @@ CREATE TABLE entries (
     -- so an absence of join rows cannot tell you whether the work was done.
     tags_classified_at TEXT,
     tags_reviewed_at   TEXT,
-    -- Entity-pass (spaCy NER) state, the split-review mirror of the tag pass. A single
-    -- `entities_classified_at` marks that the NER pass ran, needed because an entry may
-    -- legitimately mention no person and have no place, so an absence of people rows / a
-    -- null place_id cannot by itself tell you the work was done. People and places are
-    -- vetted in two different app surfaces (the consolidation queue vs the map module), so
-    -- each keeps its own review stamp rather than sharing one. See ADR-018.
+    -- Entity-pass (spaCy NER) state. `entities_classified_at` marks that the pass ran, needed
+    -- because an entry may legitimately name nothing at all, so an absence of entry_names rows
+    -- cannot by itself tell you the work was done. One review stamp, not two: people, places
+    -- and culture are one queue now that they are one table (ADR-021).
     entities_classified_at TEXT,
-    people_reviewed_at     TEXT,
-    place_reviewed_at      TEXT,
+    names_reviewed_at      TEXT,
     created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ───────────────────────── Join tables (many-to-many) ─────────────────────
 
--- A row means the person is mentioned. `source` says who linked them: 'model' (spaCy NER,
--- awaiting confirmation in the consolidation queue) or 'author'. Rejecting a suggestion
--- deletes the row; review state lives on the entry (entries.people_reviewed_at). Same
--- provenance model as the tag join tables (ADR-016, ADR-018).
-CREATE TABLE entry_people (
+-- A row means the name is mentioned in the entry. `source` says who linked it: 'model'
+-- (the NER pass, awaiting confirmation) or 'author'. Rejecting one mention deletes the row;
+-- rejecting the name itself is names.status = 'dismissed'. Review state lives on the entry
+-- (entries.names_reviewed_at). Same provenance model as the tag join tables (ADR-016).
+CREATE TABLE entry_names (
     entry_id   INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
-    person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE RESTRICT,
+    name_id    INTEGER NOT NULL REFERENCES names(id) ON DELETE RESTRICT,
     source     TEXT NOT NULL DEFAULT 'model' CHECK (source IN ('model', 'author')),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (entry_id, person_id)
+    PRIMARY KEY (entry_id, name_id)
 );
 
 -- A tag row means the tag applies. Rejecting a suggestion deletes the row, so these
@@ -396,8 +406,8 @@ CREATE TABLE bucketlist_steps (
     position       INTEGER,
     label          TEXT NOT NULL,
     -- A step is often a person or a place: one letter per proche, one village per ancestor.
-    person_id      INTEGER REFERENCES people(id) ON DELETE RESTRICT,
-    place_id       INTEGER REFERENCES places(id) ON DELETE RESTRICT,
+    person_id      INTEGER REFERENCES names(id) ON DELETE RESTRICT,
+    place_id       INTEGER REFERENCES names(id) ON DELETE RESTRICT,
     status         TEXT NOT NULL DEFAULT 'active'
                        CHECK (status IN ('active', 'completed', 'archived')),
     added_date     TEXT CHECK (added_date IS NULL OR added_date GLOB '????-??-??'),
@@ -426,8 +436,8 @@ CREATE TABLE bucketlist_achievements (
     date_precision TEXT NOT NULL DEFAULT 'day'
                        CHECK (date_precision IN ('day', 'week', 'month', 'year')),
     note           TEXT,
-    person_id      INTEGER REFERENCES people(id) ON DELETE RESTRICT,
-    place_id       INTEGER REFERENCES places(id) ON DELETE RESTRICT,
+    person_id      INTEGER REFERENCES names(id) ON DELETE RESTRICT,
+    place_id       INTEGER REFERENCES names(id) ON DELETE RESTRICT,
     -- Optional link to the letter that tells the story. An achievement is a record with a
     -- caption and stands on its own; most will never have one (ADR-019).
     entry_id       INTEGER REFERENCES entries(id) ON DELETE SET NULL,
@@ -468,15 +478,15 @@ CREATE TABLE bingo_cells (
 
 CREATE INDEX idx_entries_date         ON entries(date);
 CREATE INDEX idx_entries_entry_type   ON entries(entry_type_id);
-CREATE INDEX idx_entries_place        ON entries(place_id);
 
-CREATE INDEX idx_person_aliases_person ON person_aliases(person_id);
-CREATE INDEX idx_person_aliases_alias  ON person_aliases(alias);
+CREATE INDEX idx_name_aliases_name     ON name_aliases(name_id);
+CREATE INDEX idx_name_aliases_alias    ON name_aliases(alias);
+CREATE INDEX idx_names_kind            ON names(kind, status);
 CREATE INDEX idx_person_rel_person     ON person_relationships(person_id);
 CREATE INDEX idx_person_rel_type       ON person_relationships(relationship_type_id);
 CREATE INDEX idx_person_avatars_person ON person_avatars(person_id, effective_date);
 
-CREATE INDEX idx_entry_people_person   ON entry_people(person_id);
+CREATE INDEX idx_entry_names_name      ON entry_names(name_id);
 CREATE INDEX idx_entry_themes_theme    ON entry_themes(theme_id);
 CREATE INDEX idx_entry_emotions_emotion ON entry_emotions(emotion_id);
 CREATE INDEX idx_entry_events_event    ON entry_events(event_id);
@@ -507,13 +517,13 @@ CREATE TRIGGER trg_entry_types_updated_at AFTER UPDATE ON entry_types FOR EACH R
   WHEN OLD.updated_at = NEW.updated_at
   BEGIN UPDATE entry_types SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
-CREATE TRIGGER trg_people_updated_at AFTER UPDATE ON people FOR EACH ROW
+CREATE TRIGGER trg_names_updated_at AFTER UPDATE ON names FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
-  BEGIN UPDATE people SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
+  BEGIN UPDATE names SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
-CREATE TRIGGER trg_person_aliases_updated_at AFTER UPDATE ON person_aliases FOR EACH ROW
+CREATE TRIGGER trg_name_aliases_updated_at AFTER UPDATE ON name_aliases FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
-  BEGIN UPDATE person_aliases SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
+  BEGIN UPDATE name_aliases SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
 CREATE TRIGGER trg_relationship_types_updated_at AFTER UPDATE ON relationship_types FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
@@ -543,10 +553,6 @@ CREATE TRIGGER trg_events_updated_at AFTER UPDATE ON events FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
   BEGIN UPDATE events SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
-CREATE TRIGGER trg_places_updated_at AFTER UPDATE ON places FOR EACH ROW
-  WHEN OLD.updated_at = NEW.updated_at
-  BEGIN UPDATE places SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
-
 CREATE TRIGGER trg_top_categories_updated_at AFTER UPDATE ON top_categories FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
   BEGIN UPDATE top_categories SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
@@ -555,9 +561,9 @@ CREATE TRIGGER trg_entries_updated_at AFTER UPDATE ON entries FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
   BEGIN UPDATE entries SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
-CREATE TRIGGER trg_entry_people_updated_at AFTER UPDATE ON entry_people FOR EACH ROW
+CREATE TRIGGER trg_entry_names_updated_at AFTER UPDATE ON entry_names FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
-  BEGIN UPDATE entry_people SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
+  BEGIN UPDATE entry_names SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
 CREATE TRIGGER trg_entry_themes_updated_at AFTER UPDATE ON entry_themes FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
@@ -623,6 +629,50 @@ CREATE TRIGGER trg_bucketlist_ach_updated_at AFTER UPDATE ON bucketlist_achievem
   WHEN OLD.updated_at = NEW.updated_at
   BEGIN UPDATE bucketlist_achievements SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
+-- ───────── kind guards (a foreign key checks the row, not what it is) ─────────
+-- names is one table, so `person_id INTEGER REFERENCES names(id)` cannot stop a relationship
+-- or an avatar being attached to a café. These say so out loud, at write time, in the DB
+-- rather than in whichever client happens to be writing (ADR-021).
+
+CREATE TRIGGER trg_person_rel_is_person BEFORE INSERT ON person_relationships FOR EACH ROW
+  WHEN (SELECT kind FROM names WHERE id = NEW.person_id) <> 'person'
+  BEGIN SELECT RAISE(ABORT, 'person_relationships.person_id must reference a names row of kind person'); END;
+
+CREATE TRIGGER trg_person_avatar_is_person BEFORE INSERT ON person_avatars FOR EACH ROW
+  WHEN (SELECT kind FROM names WHERE id = NEW.person_id) <> 'person'
+  BEGIN SELECT RAISE(ABORT, 'person_avatars.person_id must reference a names row of kind person'); END;
+
+-- Changing a kind is the whole point of the unified table, but it must not orphan the
+-- person-only rows that were attached while it was still a person.
+CREATE TRIGGER trg_kind_change_keeps_person BEFORE UPDATE OF kind ON names FOR EACH ROW
+  WHEN OLD.kind = 'person' AND NEW.kind <> 'person'
+   AND (EXISTS (SELECT 1 FROM person_relationships WHERE person_id = OLD.id)
+        OR EXISTS (SELECT 1 FROM person_avatars WHERE person_id = OLD.id))
+  BEGIN SELECT RAISE(ABORT, 'cannot leave kind person while relationships or avatars exist'); END;
+
+-- ─────────────────────────────────── Views ───────────────────────────────────
+-- The unified table is a storage decision. Clients still ask for people, places and culture,
+-- and never have to remember the kind filter or the dismissed rows.
+
+CREATE VIEW v_people AS
+  SELECT id, display_name, name_source, kind_source, created_at, updated_at
+  FROM names WHERE kind = 'person' AND status = 'active';
+
+CREATE VIEW v_places AS
+  SELECT id, display_name, name_source, kind_source, lat, lng, place_kind, created_at, updated_at
+  FROM names WHERE kind = 'place' AND status = 'active';
+
+CREATE VIEW v_culture AS
+  SELECT id, display_name, name_source, kind_source, created_at, updated_at
+  FROM names WHERE kind = 'culture' AND status = 'active';
+
+-- The triage queue: what the pass found and the author has not typed yet, commonest first.
+CREATE VIEW v_name_queue AS
+  SELECT n.id, n.display_name, n.kind, n.kind_source, count(en.entry_id) AS entries
+  FROM names n JOIN entry_names en ON en.name_id = n.id
+  WHERE n.status = 'active' AND n.kind_source = 'model'
+  GROUP BY n.id ORDER BY entries DESC;
+
 -- No inline seeds. Every Git-owned list (themes, emotions, nsfw_tags, entry_types,
 -- relationship_types) is seeded from data/seed/*.csv by seed_labels.py. Editorial and
--- app-managed lists (events, places, top_categories, people) start empty by design.
+-- app-managed lists (events, top_categories, names) start empty by design.

@@ -37,6 +37,104 @@ Track future enhancements and feature ideas. Review this file during planning se
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-06 - Assign a name to a selection, not just to the entry
+
+**Description:**
+- Today a name is attached to a whole entry (`entry_names`). The author wants to select a
+  passage and say *this* is who it is about: highlight the words, pick a name, done. Both
+  levels stay, the entry-wide tag and the span.
+- Each `kind` gets a colour, so a read-through shows people, places and culture at a glance,
+  and the highlighting can be switched off to read the prose clean.
+
+**Motivation:**
+- An entry that runs 8000 characters and names twelve people says almost nothing by being
+  tagged with twelve people. The span is where the meaning is.
+- It is the missing half of the person-split problem
+  ([splitting one person row into two](#2026-08-06---splitting-one-person-row-into-two)):
+  telling two Rémis apart means pointing at the mentions, and right now there is nothing
+  to point at.
+- It also makes the queue reviewable in place. Seeing `texté Zed` highlighted inside its
+  sentence is how the author caught the trimming bug in the first place.
+
+**Potential Approach:**
+- **The precedent is [ADR-017](../01_building/decisions.md)**, and it probably answers this.
+  Content is Markdown; a cross-reference is written as `[label](lettre://<id>)` and Python
+  derives `entry_references` from the prose. A name span would be `[Rémi](nom://9)`,
+  derived the same way into the span index. The assignment then travels with the words
+  through every edit, and the raw file still reads as a sentence with no app.
+- **The open question is whether confirming a suggestion should rewrite the prose.** Under
+  that scheme the app writes markup into `content`, which ADR-017 already accepts for quotes
+  and links, but those are deliberate author acts and there are few of them. A person named
+  108 times is a different density, and `content` is the one thing in the archive that is
+  purely the author's words.
+- The alternative is a span table holding character offsets and leaving the prose untouched,
+  which keeps the writing pristine and makes every offset a hostage to the next edit. That
+  trade is the decision to make.
+- Whichever wins, the entry-level row stays for a name assigned to the whole entry, and the
+  model keeps suggesting at entry level: NER gives offsets, but a suggestion the author has
+  not confirmed should not be editing their prose.
+- Colours belong to `kind` and live in the app and the render, not in the data.
+
+**Priority:**
+- [ ] High - Critical improvement
+- [x] Medium - Nice to have
+- [ ] Low - Future consideration
+
+**Dependencies:**
+- The curation app ([ADR-006](../01_building/decisions.md)) and its TipTap editor, since this
+  is a selection gesture before it is anything else.
+- Wants deciding alongside [ADR-017](../01_building/decisions.md)'s serialization, because
+  both write links into the same prose.
+
+**Status:**
+- [x] Proposed
+- [ ] In Progress
+- [ ] Completed
+- [ ] Deferred
+
+---
+
+### 2026-08-06 - Splitting one person row into two
+
+> **Delivered 2026-08-06** as `lifebook.db.curate split`, alongside `merge`, `rename`, `kind`
+> and `dismiss`. What remains is the UI: the CLI needs entry ids, so telling two people apart
+> still means reading entries somewhere else.
+
+**Description:**
+- The NER pass keys a row on the spelling it finds ([ADR-021](../01_building/decisions.md)),
+  so two different people who share a first name arrive as one row. `split` moves chosen
+  mentions onto a new row; the entries are the evidence, so the author picks them.
+
+**Motivation:**
+- Merging is the easy direction. Splitting means going back through every entry that mentions
+  the name and deciding which of the two it was, which is real work the UI has to support
+  rather than something the author can do with a text field.
+- Left undone, the count of "how many people are in my life" stays quietly wrong, and any
+  avatar attached to the row is wrong for one of them ([composed avatars](#2026-08-05---composed-avatars-for-people-and-the-mosaic)).
+
+**Potential Approach:**
+- The hard part left is showing enough of each entry to tell two people apart without making
+  the author reread the archive. A search over the entry text for the surrounding sentence
+  would probably be enough.
+- Where the corpus already distinguishes them (`Rémi Gagnon`, `Rémi Roy`), those rows
+  are a starting point for which entries belong to whom.
+
+**Priority:**
+- [ ] High - Critical improvement
+- [x] Medium - Nice to have
+- [ ] Low - Future consideration
+
+**Dependencies:**
+- The triage queue in the curation app ([ADR-006](../01_building/decisions.md)).
+
+**Status:**
+- [ ] Proposed
+- [x] In Progress: the operation exists, the UI does not
+- [ ] Completed
+- [ ] Deferred
+
+---
+
 ### 2026-08-05 - Composed avatars for people, and the mosaic
 
 **Description:**
@@ -51,8 +149,8 @@ Track future enhancements and feature ideas. Review this file during planning se
   person the entries contain. The book opens on the crowd of a life.
 
 **Motivation:**
-- People are already first-class in the data (`people`, `person_aliases`, `entry_people`),
-  and the cartography counts them, but nothing in the book gives them a face. Real photos
+- People are already first-class in the data (`names` with `kind = 'person'`, `name_aliases`,
+  `entry_names`), and the cartography counts them, but nothing in the book gives them a face. Real photos
   would solve that and create three problems: nobody consented, most of them do not exist,
   and they would not survive a print aesthetic. A drawn set solves all three at once.
 - It gives the *Presences in my life* section ([product.md](../00_briefing/product.md)) a
@@ -94,7 +192,7 @@ Track future enhancements and feature ideas. Review this file during planning se
   always knows which one they are doing at the moment they do it, so the app asks instead of
   guessing from timestamps or diffs.
 - Note for whoever builds the mosaic: "everyone who was there in those years" is a *filter*,
-  not a versioning feature. It comes from `entry_people` joined to entry dates, and would
+  not a versioning feature. It comes from `entry_names` joined to entry dates, and would
   have worked under either option. Versioning answers a different question, which face a
   person present in several volumes wears in each.
 

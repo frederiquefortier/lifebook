@@ -14,6 +14,24 @@ Track bugs with dates, solutions, and prevention notes. Search this file before 
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-06 - Span trimming cut hyphenated names in half
+- **Issue**: `Anna-Lou` was filed as `Anna-` in 18 entries, splitting her across two rows
+  (86 mentions under the real name, 18 under the stump). `Camille-Soleil` and `Camille-Ève` were
+  fine, which is what made it look random. Found by the author reading the queue, not by a
+  test.
+- **Root Cause**: The new span trimming ([ADR-021](../01_building/decisions.md)) cuts a span
+  at any token whose part of speech is functional. spaCy tokenises `Anna-Lou` as three
+  tokens and tags `Lou` as a `PRON`, so the cut landed *inside* the word and the longest
+  surviving run was `Anna-`. `Camille-Soleil` escaped only because spaCy happens to keep it as
+  a single token, so there was nothing to cut at.
+- **Solution**: Group tokens into whitespace-delimited words first and apply the padding test
+  per word, never per token, so a hyphenated name is one unit. A word counts as padding only
+  when *every* one of its tokens is functional. Regression test written as the real sentence
+  it failed on, since the mis-tag only happens in context.
+- **Prevention**: Anything that trims or splits a span must respect word boundaries; token
+  boundaries are the tokeniser's business, not the name's. And POS on a sub-word token is
+  close to meaningless, so a rule that reads it needs to be scoped to whole words.
+
 ### 2026-07-04 - Year-in-review letters misclassified when the filename uses '_'
 - **Issue**: Year-in-review letters should be `entry_type='birthday'` / `precision='year'`.
   Years 1-5 are filed as `Lettre 2..docx` (label `2.`), but years 6-8 use an underscore,

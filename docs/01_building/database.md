@@ -11,8 +11,8 @@ Design notes:
   the single most important modeling rule.
 - People, themes, emotions, relationships, and NSFW tags are normalized into their
   own tables and linked via many-to-many join tables.
-- Each person exists only once; alternate names are handled by `person_aliases`,
-  enabling automatic consolidation during import.
+- Each named thing exists only once in `names`; alternate spellings are handled by
+  `name_aliases`, enabling automatic consolidation during import.
 - **Double temporality:** calendar time = an entry's `date` (+ `yearly_reviews`);
   personal time = age, derived from `date − config.author_birthdate` (e.g. the
   `birthday` entries). Both are just views over the same atomic entries.
@@ -40,9 +40,9 @@ The tables below are described conceptually; the authoritative DDL is
   datetime text.
 - **Foreign keys:** enforcement is per-connection, enabled by `lifebook.db.connect()`.
   Join rows `ON DELETE CASCADE` with their `entries` row; references to dimension rows
-  (people / themes / emotions / places / events / nsfw_tags / categories / types) use
+  (names / themes / emotions / events / nsfw_tags / categories / types) use
   `ON DELETE RESTRICT` so a still-referenced dimension can't be deleted. Owned children
-  (`person_aliases`, `person_relationships`, `top_list_items`, `book_citations`,
+  (`name_aliases`, `person_relationships`, `top_list_items`, `book_citations`,
   `alphabet_items`, `bingo_cells`) cascade from their parent.
 - **Indexes** on `entries.date` and every FK column used for joins/lookups.
 
@@ -79,8 +79,6 @@ prose-shaped types (see `entry_types`). Structured artifacts (`books`, `alphabet
 | end_date | DATE |
 | date_precision | TEXT |
 | entry_type_id | INTEGER |
-| place_id | INTEGER |
-| place_source | TEXT |
 | title | TEXT |
 | content | TEXT |
 | source | TEXT |
@@ -88,8 +86,7 @@ prose-shaped types (see `entry_types`). Structured artifacts (`books`, `alphabet
 | tags_classified_at | DATETIME |
 | tags_reviewed_at | DATETIME |
 | entities_classified_at | DATETIME |
-| people_reviewed_at | DATETIME |
-| place_reviewed_at | DATETIME |
+| names_reviewed_at | DATETIME |
 | created_at | DATETIME |
 | updated_at | DATETIME |
 
@@ -106,11 +103,9 @@ best/anchor date; precision tells rendering whether to show "jeudi 1 décembre 2
 the one-way import stays traceable to verify against the originals. Entries later created
 in the app leave it null.
 
-`place_id` → `places` = where you were for this entry (nullable; most entries are
-home or unknown). One place per entry; the geography of a trip is derived by filtering
-on the `events` tag. See [Places](#places). `place_source` (`model` | `author`, null
-exactly when `place_id` is null) records whether the place came from the NER pass or the
-author, the same provenance idea as `entry_people.source` ([ADR-018](decisions.md)).
+Places are **not** a column here, and neither is anything else the prose names. They live in
+`entry_names`, because NER finds several per entry and a single column has nowhere to put the
+second one ([ADR-021](decisions.md)).
 
 `title` is optional: used by the longer subject letters (and as a display label where a
 type wants one); most journal entries have none.
@@ -129,12 +124,11 @@ classifier has processed the entry (even if it found no tags), the second when t
 has vetted them in the app. See [`entry_themes` / `entry_emotions`](#join-tables-many-to-many)
 and [ADR-016](decisions.md).
 
-`entities_classified_at` / `people_reviewed_at` / `place_reviewed_at` are the same idea for
-the spaCy NER pass (people and places). One `entities_classified_at` marks that the pass ran
-(an entry may legitimately name no person and have no place, so absence of rows isn't proof
-the work was done). People and places are vetted in two separate app surfaces (the
-consolidation queue vs the map module), so each gets its own review stamp instead of sharing
-one. See [ADR-018](decisions.md).
+`entities_classified_at` / `names_reviewed_at` are the same idea for the spaCy NER pass.
+The first marks that the pass ran (an entry may legitimately name nothing at all, so absence
+of rows isn't proof the work was done), the second that the author has vetted what it found.
+One review stamp, not two: people, places and culture are one queue now that they are one
+table. See [ADR-018](decisions.md), [ADR-021](decisions.md).
 
 ### `entry_types`
 Normalized list of entry types, the prose-shaped types stored in `entries`. Seeded from
@@ -168,26 +162,83 @@ structured tables (see [Structured content](#structured-content)).
 
 ## People & relationships
 
-### `people`
-Canonical list of individuals. A person exists only once in the database.
+### `names`
+Every named thing the writing mentions: people, places, and the culture around them (brands,
+books, films, games, series, artists, food, institutions). One table, because the spaCy label
+is not stable enough to route on: the same person comes back as `PER`, `LOC` and `MISC`
+across mentions ([ADR-021](decisions.md)).
 
 | Field | Type |
 |---|---|
 | id | INTEGER |
 | display_name | TEXT |
+| name_source | TEXT |
+| kind | TEXT |
+| kind_source | TEXT |
+| status | TEXT |
+| lat | REAL |
+| lng | REAL |
+| place_kind | TEXT |
 
-### `person_aliases`
-Alternative names used throughout the years. Allows automatic consolidation during
-import.
+`kind` is `person` \| `place` \| `culture` \| `group` \| `unknown`. **Moving something between
+types is this one column**, which is why the types share a table at all. `unknown` is where a
+name lands when only `MISC` ever pointed at it, and it is an honest state rather than a
+failure: most of the culture arrives that way, and so do people the model never recognised.
+
+`name_source` and `kind_source` (`model` \| `author`) mark what the author has settled. The
+pass sets a name and a kind while they are still `model`, and never touches either once it
+is `author`.
+
+`status` is `active` \| `dismissed`. Deleting junk in the app sets `dismissed` and keeps the
+row as a tombstone, so the pass recognises the form and never proposes it again. Without it,
+deleting `Ça` means it returns from any of its 432 unreviewed entries on the next run. This
+is the only stored negative in the schema, and it is per-name; a *mention* is still rejected
+by deleting its `entry_names` row ([ADR-016](decisions.md), revised by
+[ADR-021](decisions.md)).
+
+`lat` / `lng` / `place_kind` only mean anything for a place, and a `CHECK` enforces that.
+Coordinates are never filled by the pass: it stays offline, and the map module geocodes at
+review.
+
+After a pass this is a working set, not a curated list. A count of rows is not a count of
+people until the triage is done.
+
+### `name_aliases`
+Every spelling that resolves to one name (`Mom` / `Maman` / `Danielle`, `Ozone` /
+`Café Ozone`, `Google` / `google`).
 
 | Field | Type |
 |---|---|
 | id | INTEGER |
-| person_id | INTEGER |
+| name_id | INTEGER |
 | alias | TEXT |
 
-Example: all aliases below resolve to one person (`person_id = 1`):
-`Mom`, `Maman`, `Mother`, `Danielle`.
+The pass records **every** spelling it sees, including the one currently used as
+`display_name`, with `UNIQUE (name_id, alias)` keeping re-runs idempotent. That is what makes
+renaming safe: the resolver is built from display names plus aliases, so relabelling `Val` to
+`Valentine` in the app leaves `Val` still resolving to the same row instead of arriving as a
+new one on the next pass. Merging in the queue writes an alias too, so the table grows into a
+resolver as the work gets done.
+
+A spelling can belong to **more than one row**, which is what a split leaves behind when two
+people share a first name. `UNIQUE (name_id, alias)` allows it on purpose. The pass then takes
+the row with the most mentions and `lifebook.db.curate conflicts` lists every ambiguous
+spelling, because nothing in an entry says which Rémi it means.
+
+### Views
+The unified table is a storage decision, not an API. Clients ask for what they mean and never
+write a `kind` filter or remember to exclude dismissed rows:
+
+| View | What it is |
+|---|---|
+| `v_people` | active names of kind `person` |
+| `v_places` | active places, with coordinates |
+| `v_culture` | active culture |
+| `v_name_queue` | what the pass guessed and the author has not typed yet, commonest first |
+
+Because a foreign key can check that a row exists but not what `kind` it is, triggers enforce
+the rest: `person_relationships` and `person_avatars` must point at a person, and a person
+cannot stop being one while those rows exist.
 
 ### `relationship_types`
 Normalized relationship taxonomy. Seeded from `data/seed/relationship_types.csv`
@@ -355,46 +406,32 @@ labels (often French), so there's no English slug: just an `id` and `name`, like
 
 ## Places
 
-Geographic locations with coordinates, the backbone of the map module. A canonical
-list (like `people`): a place is stored once and reused. Distinct from an `event`: an
-event is a named happening ("Espagne 2016"); a place is a point on the map ("Barcelona")
-that can recur across many events and years.
+Places are rows in [`names`](#names) with `kind = 'place'`, carrying `lat` / `lng` /
+`place_kind`, and reachable through the `v_places` view. They are not a separate table: the
+NER label is too unstable to decide what something is, and a place that turns out to be a
+person has to move with one column update ([ADR-021](decisions.md)).
 
-Author-managed in the app (pick a point / search, or confirm an NLP-suggested place);
-not seeded from Git. Real names, so no English slug: `id` + `name`. The NER pass can *suggest*
-a place (writes `entries.place_id` with `place_source = 'model'`); the author confirms it in
-the map module. Events are different: they are author-created, never machine-tagged (see
-[Events](#events)).
+A place is a point on the map (*Barcelona*), distinct from an `event`, which is a named
+happening (*Espagne 2016*) that groups entries and is always author-created.
 
-### `places`
-| Field | Type |
-|---|---|
-| id | INTEGER |
-| name | TEXT |
-| lat | REAL |
-| lng | REAL |
-| kind | TEXT |
-
-`kind` is optional (`home`, `city`, `country`, `venue`…), handy for map zoom/clustering.
-Entries link via `entries.place_id`. The map for any slice (an entry, a year, an
-`events` trip, or the whole span) is just those entries' places, derived by filtering,
-no extra link tables.
+The map for any slice (an entry, a year, an `events` trip, or the whole span) is those
+entries' places, derived by filtering.
 
 ---
 
 ## Join tables (many-to-many)
 
-### `entry_people`
+### `entry_names`
 | Field | Type |
 |---|---|
 | entry_id | INTEGER |
-| person_id | INTEGER |
+| name_id | INTEGER |
 | source | TEXT |
 
-`source` (`'model'` | `'author'`) records who linked the person, exactly like the tag join
-tables: `model` for a spaCy NER suggestion (confirmed later in the consolidation queue),
-`author` for a hand assignment. Rejecting a suggestion deletes the row; review state is on
-the entry (`people_reviewed_at`). See [ADR-018](decisions.md).
+A row means the name is mentioned in the entry. `source` (`'model'` | `'author'`) records who
+linked it, exactly like the tag join tables. Rejecting one mention deletes the row; rejecting
+the name itself is `names.status = 'dismissed'`. Review state is on the entry
+(`names_reviewed_at`). See [ADR-018](decisions.md), [ADR-021](decisions.md).
 
 ### `entry_themes`
 | Field | Type |
@@ -522,7 +559,7 @@ lets you add a new one on the fly.
 > Git CSVs* because the pipeline/classifier reads them and they need definitions +
 > versioning ([ADR-005](decisions.md)). `top_categories` is the other kind: pure
 > author-entered editorial data with no classifier behind it, so it lives only in the
-> DB and is managed in the app (select + add-new), like `people` / `person_aliases`.
+> DB and is managed in the app (select + add-new), like `names` / `name_aliases`.
 
 ### `top_lists`
 One ranked list for one year (e.g. "Top 10 chansons 2018").

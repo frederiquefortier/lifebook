@@ -66,25 +66,43 @@ personal time. Don't try to preserve the numbers.
    [database.md](database.md#events)).
 6. **Load.** Prose → `entries` (`nsfw_level` defaults to 0; tagged later). Structured
    types → their own tables (e.g. a book + its citations).
-7. **Stage analysis.** People / location / theme / emotion extraction runs over the prose
-   entries as *suggestions* for later human review. People and locations come from spaCy
-   NER (`PER`, and `LOC` / `GPE` for places); themes and emotions from the classifier. Every
-   suggestion is written with `source = 'model'` and finalizes nothing: the app confirms
-   people merges (consolidation queue) and place assignments (map module), stamping
-   `entities_classified_at` on the pass and `people_reviewed_at` / `place_reviewed_at` on
-   review. No confidence score is stored (dropped project-wide, [ADR-016](decisions.md));
-   provenance plus review state carries the same weight ([ADR-018](decisions.md)).
+7. **Stage analysis.** People / place / culture / theme / emotion extraction runs over the
+   prose entries as *suggestions* for later human review. Named things come from spaCy NER
+   (`fr_core_news_lg`), **all four labels collected**: the label is too unstable to route on,
+   so it only votes on a first guess at `kind` and the author corrects it
+   ([ADR-021](decisions.md)). There is no `GPE`, that is an English label. Themes and
+   emotions come from the classifier. Every suggestion is written with `source = 'model'` and
+   finalizes nothing: the app triages names (kind, merges, dismissals) and confirms places on
+   the map, stamping `entities_classified_at` on the pass and `names_reviewed_at` on review.
+   No confidence score is stored (dropped project-wide, [ADR-016](decisions.md)); provenance
+   plus review state carries the same weight ([ADR-018](decisions.md)).
 
-## People & alias resolution
 
-The schema keeps each person once (`people`) with alternate names in `person_aliases`,
-so the same individual mentioned as *Mom / Maman / Danielle* collapses to one record.
+## Names & alias resolution
 
-- **Automatic first pass:** match mentions against known aliases; propose merges for
-  near-matches.
-- **Human confirmation:** the actual "is this the same person?" decision happens in the
-  curation app's consolidation queue ([architecture.md](architecture.md#curation-app--capture--review)),
-  not blindly in the importer. Aliases grow as new spellings appear.
+`names` keeps each named thing once, with alternate spellings in `name_aliases`, so
+*Mom / Maman / Danielle* collapse to one record and so do *Ozone / Café Ozone*.
+
+- **Automatic first pass:** every distinct spelling becomes its own `names` row, matched
+  case- and accent-folded against known display names and aliases. Nothing is merged by the
+  machine, and nothing is dropped: not a name seen once, not a lowercase one, not a word that
+  is obviously not a name.
+- **Every spelling is kept as an alias**, including the one on display, and the row takes
+  whichever is commonest across the corpus. Renaming in the app is therefore safe: the old
+  spellings still resolve instead of returning as a new row.
+- **Human triage:** the "what is this, and is it the same one?" decisions happen in the
+  curation app ([architecture.md](architecture.md#curation-app--capture--review)), not blindly
+  in the importer. Setting `kind` moves something between types with one column.
+- **Dismissal is permanent.** Deleting junk sets `status = 'dismissed'` and keeps the row, so
+  the pass recognises the form and never proposes it again ([ADR-021](decisions.md)).
+- **Spans are trimmed and split** before anything is stored, so `texté Zed` is `Zed` and
+  `Zed et Ivo` is two rows ([ADR-021](decisions.md)).
+- **The queue is ranked by entry count.** After the first full pass over 1151 entries: 2866
+  names, 7490 links, 3011 aliases, split 724 person / 625 place / 231 culture / 1286 unknown,
+  and 2021 seen exactly once. Unlike the people-only pass, the junk here is *more* frequent
+  than the signal (`Ça` leads at 432 entries), so ranking alone does not bury it and
+  dismissal is what makes the queue converge.
+
 
 ## Verification before retiring sources
 

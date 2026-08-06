@@ -20,10 +20,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import unicodedata
 from collections import defaultdict
 
 from lifebook.db import connect
+from lifebook.nlp.common import fold, stratified_sample
 from lifebook.nlp.ollama import MODEL, OllamaError, chat
 
 # Coarse, named intensity is more reliable from a small model than a free 0..1 float, and
@@ -93,13 +93,6 @@ def emotion_system(emotions: list[dict]) -> str:
     )
 
 
-def _fold(text: str) -> str:
-    # Lowercase and strip accents, so 'Modérée' and 'moderee' compare equal.
-    stripped = unicodedata.normalize("NFKD", text)
-    stripped = "".join(c for c in stripped if not unicodedata.combining(c))
-    return stripped.strip().lower()
-
-
 def build_resolver(labels: list[dict]) -> dict[str, str]:
     """Map a folded token to its slug, accepting either the slug or the French name.
 
@@ -109,8 +102,8 @@ def build_resolver(labels: list[dict]) -> dict[str, str]:
     """
     resolver: dict[str, str] = {}
     for l in labels:
-        resolver[_fold(l["slug"])] = l["slug"]
-        resolver[_fold(l["name"])] = l["slug"]
+        resolver[fold(l["slug"])] = l["slug"]
+        resolver[fold(l["name"])] = l["slug"]
     return resolver
 
 
@@ -131,7 +124,7 @@ def classify_themes(
     seen: set[str] = set()
     for raw in picked:
         token = str(raw).strip()
-        slug = resolver.get(_fold(token))
+        slug = resolver.get(fold(token))
         if slug is None:
             unknown.append(token)
             continue
@@ -152,13 +145,13 @@ def classify_emotions(
     for item in picked:
         if isinstance(item, dict):
             token = str(item.get("slug", "")).strip()
-            intensity = INTENSITY.get(_fold(str(item.get("intensite", ""))), DEFAULT_INTENSITY)
+            intensity = INTENSITY.get(fold(str(item.get("intensite", ""))), DEFAULT_INTENSITY)
         else:  # a bare slug string, if the model ignores the shape
             token = str(item).strip()
             intensity = DEFAULT_INTENSITY
         if not token:
             continue
-        slug = resolver.get(_fold(token))
+        slug = resolver.get(fold(token))
         if slug is None:
             unknown.append(token)
             continue
@@ -166,35 +159,6 @@ def classify_emotions(
             seen.add(slug)
             known.append((slug, intensity))
     return known, unknown
-
-
-def _spread(items: list, k: int) -> list:
-    """Evenly-spaced pick of k items, preserving the input order (spread, not random)."""
-    if k >= len(items):
-        return items
-    step = len(items) / k
-    return [items[int(i * step)] for i in range(k)]
-
-
-def stratified_sample(rows: list[dict], n: int) -> list[dict]:
-    """A spread of ~n entries across entry type and, within each, entry length.
-
-    Deterministic (no randomness), so re-running --sample shows the same entries while you
-    tune the prompts. Sorting each type bucket by length before spreading guarantees both
-    short and long entries appear; era comes along incidentally.
-    """
-    if n >= len(rows):
-        return rows
-    buckets: dict[str, list[dict]] = defaultdict(list)
-    for r in rows:
-        buckets[r["type"]].append(r)
-    total = len(rows)
-    out: list[dict] = []
-    for items in buckets.values():
-        items.sort(key=lambda r: r["length"])
-        k = max(1, round(n * len(items) / total))
-        out.extend(_spread(items, k))
-    return out
 
 
 def select_entries(con, entry_id: int | None, sample: int | None, force: bool) -> list[dict]:
