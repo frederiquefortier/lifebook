@@ -37,6 +37,115 @@ Track future enhancements and feature ideas. Review this file during planning se
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-05 - Composed avatars for people, and the mosaic
+
+**Description:**
+- Every `person` gets an avatar built in the app from a set of drawn parts: face shape, hair,
+  eyes, nose, mouth, skin and hair colour, glasses, facial hair, and whatever else the part
+  set ends up covering. Not a photo, and not an upload.
+- Stored twice, on purpose: the **composition as JSON** (which part, which colour, per slot)
+  so the avatar stays editable forever, and a **rendered image** the book design can place.
+  The JSON is the source, the image is derived, the same one-way rule as
+  [ADR-003](../01_building/decisions.md).
+- The payoff is a mosaic: the inside covers, or a full spread, tiled with the face of every
+  person the entries contain. The book opens on the crowd of a life.
+
+**Motivation:**
+- People are already first-class in the data (`people`, `person_aliases`, `entry_people`),
+  and the cartography counts them, but nothing in the book gives them a face. Real photos
+  would solve that and create three problems: nobody consented, most of them do not exist,
+  and they would not survive a print aesthetic. A drawn set solves all three at once.
+- It gives the *Presences in my life* section ([product.md](../00_briefing/product.md)) a
+  visual vocabulary: the same face can sit next to a frequency chart, in a répertoire entry,
+  or in a relational network diagram.
+- The mosaic scales with the corpus. Every person consolidated during review adds a tile, so
+  the more careful the alias work, the better the spread looks.
+
+**Potential Approach:**
+- **The parts are drawn by the author.** Not commissioned, not an open-licence set. That
+  makes the part library a real piece of work with its own deadline, and it makes the mosaic
+  hand-made all the way down, which is the point.
+- The part set is layered SVG, one file per part, tinted by the colours in the JSON. SVG
+  because it composes cleanly, recolours without redrawing, and prints at any size.
+- Rendering to an image is a Python step beside the other exports, so the app only ever
+  writes the JSON and Python stays the only DB writer ([ADR-009](../01_building/decisions.md)).
+- **An avatar evolves over time, and the versions are kept.** Settled 2026-08-06, see
+  "Avatar history" below. A `person_avatars` table, append-only, one row per version stamped
+  with the date it takes effect. The renderer takes the latest version at or before the
+  volume's end date. Becomes an ADR when the feature is actually built.
+- Open: what a person with no avatar renders as in the mosaic. A neutral silhouette keeps the
+  grid honest about who is missing.
+
+**Avatar history (resolved 2026-08-06):**
+- The corpus is 2015, then 2018 onward, and it keeps growing forward for as long as the
+  author keeps writing. That, not the size of today's archive, is what decides this: over a
+  publishing life measured in decades, people's faces change, and overwriting one avatar per
+  person means every past volume silently re-faces itself the next time that person is
+  redrawn. Same failure ADR-003 exists to prevent, so old volumes have to keep their faces.
+- Append-only removes the part the author was actually wary of. There are no date ranges to
+  maintain, no versions to prune, no history to curate. Rows accumulate and are never edited
+  or deleted, the same immutable pattern as the theme list
+  ([ADR-012](../01_building/decisions.md)). Against overwrite the real cost is one table
+  instead of one column and an `ORDER BY effective_date DESC LIMIT 1` in the renderer.
+- **Corrections are not evolution, and the composer asks.** Two buttons on save: *Save* edits
+  the current version in place, for fixing a nose that was drawn wrong; *New look* writes a
+  new row dated today, for a person who cut their hair. Without the split, append-only turns
+  every typo into permanent history and old volumes keep the bad nose forever. The author
+  always knows which one they are doing at the moment they do it, so the app asks instead of
+  guessing from timestamps or diffs.
+- Note for whoever builds the mosaic: "everyone who was there in those years" is a *filter*,
+  not a versioning feature. It comes from `entry_people` joined to entry dates, and would
+  have worked under either option. Versioning answers a different question, which face a
+  person present in several volumes wears in each.
+
+**Priority:**
+- [ ] High - Critical improvement
+- [x] Medium - Nice to have
+- [ ] Low - Future consideration
+
+**Dependencies:**
+- The hand-drawn part library. Nothing can be composed before it exists, and it is the only
+  dependency here that no amount of code removes.
+- The curation app ([ADR-006](../01_building/decisions.md)), which is where the composer UI
+  lives, and reviewed people (alias consolidation) so the mosaic is faces, not duplicates.
+- Shares the unanswered question in "Photos on bucketlist achievements" below: where derived
+  image files live on disk and how they get backed up with `life.db`.
+- `person_avatars` is a plain `schema.sql` edit while the project is pre-cutover
+  ([ADR-010](../01_building/decisions.md)). After the first app-created data it is a
+  migration, so add the table early even if the composer comes much later.
+
+**Status:**
+- [x] Proposed
+- [ ] In Progress
+- [ ] Completed
+- [ ] Deferred
+
+---
+
+### 2026-08-05 - Multi-user: could this ship to other people?
+
+**Description:**
+- Parked in [multi-user.md](multi-user.md). Four things a customer-facing version would
+  need: a personal import mapping instead of a hand-tuned one, customer-controlled book
+  design, end-to-end encryption, and a bring-your-own-model setup so the AI features never
+  require us to hold plaintext. Every one of those features is optional by design.
+
+**Motivation:**
+- Not to build it. To have the thought written down so a future design choice can avoid
+  closing the door when avoiding it is free.
+
+**Priority:**
+- [x] Low - Future consideration
+
+**Dependencies:**
+- The web renderer (see "Automated layout / digital renderer" below) is a prerequisite for
+  any customer-designed book.
+
+**Status:**
+- [x] Deferred
+
+---
+
 ### 2026-08-04 - Photos on bucketlist achievements
 
 **Description:**

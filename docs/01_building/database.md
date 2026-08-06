@@ -226,6 +226,33 @@ Example (one person, evolving over time):
 | Sandrine | friendship | 2017 |
 | Sandrine | work | 2023 |
 
+### `person_avatars`
+The person's face, composed in the app from hand-drawn parts (face shape, hair, eyes, colours)
+and stored as JSON so it can be reopened and edited. Not a photo, not an upload. Feeds the
+mosaic of everyone in the volume, and gives *Presences in my life* a visual vocabulary. See
+the entry in [improvements.md](../03_planning/improvements.md).
+
+| Field | Type |
+|---|---|
+| id | INTEGER |
+| person_id | INTEGER |
+| effective_date | DATE |
+| composition | TEXT (JSON) |
+
+**Append-only.** A person keeps every look they ever had, and the renderer takes the latest
+row at or before the volume's end date. Overwriting one avatar per person would mean every
+past volume silently re-faces itself the next time that person is redrawn, which breaks
+reproducibility the same way editing a typeset file would ([ADR-003](decisions.md)). The
+pattern is the immutable one already used for the theme list ([ADR-012](decisions.md)): rows
+accumulate, none are curated or pruned.
+
+A new row means the person's look changed. Correcting a badly drawn part updates the current
+row in place instead, so the app offers two actions at save time. Without that split every
+correction becomes permanent history and old volumes keep the mistake.
+
+`composition` names parts and colours per slot. It holds no image path: the rendered file is
+derived, exported by Python beside the other exports, so the JSON stays the source.
+
 ---
 
 ## Analysis dimensions

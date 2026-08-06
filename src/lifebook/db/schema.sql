@@ -81,6 +81,27 @@ CREATE TABLE person_relationships (
     updated_at           TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- A person's face, composed in the app from hand-drawn parts and stored as JSON so it stays
+-- editable. Append-only: a person keeps every look they ever had, and the renderer takes the
+-- latest row at or before the volume's end date, so regenerating an old volume years later
+-- still shows the faces of that time.
+--
+-- `composition` is {slot: {part, colour}} (face shape, hair, eyes, ...). No image path here:
+-- the rendered file is derived, exported by Python beside the other exports.
+--
+-- The app writes a new row only when the person's look changed. Fixing a badly drawn part
+-- updates the current row instead, otherwise every correction becomes permanent history and
+-- old volumes keep the mistake.
+CREATE TABLE person_avatars (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id      INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    effective_date TEXT NOT NULL CHECK (effective_date GLOB '????-??-??'),
+    composition    TEXT NOT NULL,
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (person_id, effective_date)
+);
+
 -- Closed, versioned theme list. Runtime copy of data/seed/themes.csv.
 CREATE TABLE themes (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -453,6 +474,7 @@ CREATE INDEX idx_person_aliases_person ON person_aliases(person_id);
 CREATE INDEX idx_person_aliases_alias  ON person_aliases(alias);
 CREATE INDEX idx_person_rel_person     ON person_relationships(person_id);
 CREATE INDEX idx_person_rel_type       ON person_relationships(relationship_type_id);
+CREATE INDEX idx_person_avatars_person ON person_avatars(person_id, effective_date);
 
 CREATE INDEX idx_entry_people_person   ON entry_people(person_id);
 CREATE INDEX idx_entry_themes_theme    ON entry_themes(theme_id);
@@ -500,6 +522,10 @@ CREATE TRIGGER trg_relationship_types_updated_at AFTER UPDATE ON relationship_ty
 CREATE TRIGGER trg_person_relationships_updated_at AFTER UPDATE ON person_relationships FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at
   BEGIN UPDATE person_relationships SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
+
+CREATE TRIGGER trg_person_avatars_updated_at AFTER UPDATE ON person_avatars FOR EACH ROW
+  WHEN OLD.updated_at = NEW.updated_at
+  BEGIN UPDATE person_avatars SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid; END;
 
 CREATE TRIGGER trg_themes_updated_at AFTER UPDATE ON themes FOR EACH ROW
   WHEN OLD.updated_at = NEW.updated_at

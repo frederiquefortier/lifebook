@@ -33,6 +33,73 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-05 - Avatars, and parking the multi-user idea
+
+**What We Worked On:**
+- No pipeline code. A planning doc, a new feature design, one settled decision, and the
+  schema change that came out of it. Started the 5th, finished the 6th.
+- **[multi-user.md](../03_planning/multi-user.md), written to be parked.** The author raised
+  shipping Lifebook to other people: per-customer import mappings instead of a hand-tuned
+  one, customer-controlled book design, encryption, and AI under both. Written down
+  explicitly as not a decision, so no future ADR can cite it as a reason to build anything.
+- **Bring your own model.** The author's answer to the encryption problem, and it dissolves
+  it: we do not host inference, the customer supplies the endpoint and key, and the product
+  never holds plaintext. A settings page for the choice, a documentation site for installing
+  a local runtime, and the framing that matters, none of the AI features are required. Nor is
+  export. A customer who turns everything off still has a working private journal.
+- **Composed avatars for people.** Each person gets a face built from parts the author draws
+  by hand, stored as JSON so it stays editable, rendered to an image the book places. The
+  target is a mosaic of everyone in the volume. Logged in
+  [improvements.md](../03_planning/improvements.md).
+- **[Avatar history settled]: `person_avatars`, append-only.** The author wanted the face to
+  evolve but was unsure about keeping the old versions. Resolved in a grilling session, then
+  written into `schema.sql` and applied to the existing `life.db` as an additive change.
+- **Two save actions, decided at the same time.** A new row means the look changed; fixing a
+  badly drawn part edits the current row. Without the split, append-only turns every typo
+  into permanent history and old volumes keep the mistake forever.
+
+**What Went Well:**
+- Querying the corpus beat asking about it. The entry-per-year counts (94% inside 2020-2023)
+  and the empty `people` table were both decision-relevant and neither was in the docs.
+- The append-only reframe dissolved the objection rather than arguing with it. The author was
+  wary of *managing* history, not of having it, and append-only means no ranges to maintain
+  and nothing to prune. Against overwrite it costs one table instead of one column and an
+  `ORDER BY ... LIMIT 1`. Same immutable pattern as the theme list ([ADR-012](decisions.md)).
+- Separating the mosaic requirement from the versioning question. "Everyone who was there in
+  those years" is an `entry_people` date filter and works under either option, which made the
+  actual decision much smaller than it looked.
+
+**What Could We Do Better:**
+- I recommended overwrite on a partial reading of the data. The corpus looked like a dense
+  four-year block, which makes portraits ceremony, but the deciding fact was the horizon:
+  Lifebook publishes for decades, so faces change even if today's archive is short. Should
+  have asked whether the corpus grows before recommending, not after.
+- Applying the table to `life.db` was done from a retyped statement rather than from the file,
+  which is what let the quoting drift in.
+
+**Friction Points:**
+- `python` on this machine is Python 2. Everything has to go through `uv run python`, which
+  cost two failed calls before the pattern was obvious.
+- SQLite accepts `"????-??-??"` as a string literal when the identifier lookup fails, so the
+  `CHECK` applied cleanly but the stored schema text no longer matched `schema.sql`. Silent,
+  and only visible by reading `sqlite_master.sql` back. Fixed by dropping and recreating from
+  the file itself.
+- Extracting statements from `schema.sql` by regex splits the `updated_at` triggers on the
+  semicolon inside `BEGIN ... END`. Trigger bodies need their own pattern.
+- The post-edit hook on `schema.sql` says to rebuild with `--force`, which would have dropped
+  1151 ingested entries. Correct advice for a schema edit in general, wrong for a purely
+  additive table, and worth noticing before running it.
+
+**Key Takeaways:**
+- Ask what the horizon is, not what the data currently holds. A four-year corpus and a
+  forty-year publishing life want opposite schemas, and only one of those is visible in the DB.
+- When someone hesitates on keeping history, find out whether they object to the data or to
+  the work of tending it. Append-only answers the second and costs nothing.
+- Verify a schema change by reading `sqlite_master.sql` back and comparing it to the file.
+  Statement succeeded is not the same as statement stored as written.
+
+---
+
 ### 2026-08-04 - The bucketlist, read from the real list
 
 **What We Worked On:**
