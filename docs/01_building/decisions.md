@@ -25,6 +25,261 @@ Document architectural choices with context, alternatives considered, and trade-
 
 <!-- Add new entries below this line, newest first -->
 
+### ADR-027: Culture shares the yearly-tops vocabulary (2026-08-11)
+
+**Context:**
+- `names` holds 231 rows of kind `culture` (books, films, games, brands, restaurants, artists,
+  food, institutions) and the design gave them nowhere to live.
+- `top_lists` already holds ranked yearly lists of songs, games and books, typed by
+  `top_categories`. Both tables are about the same subject and neither knows the other exists.
+- Asking what a culture row *is* (a book? a restaurant?) needs a vocabulary, and inventing a
+  second one would mean maintaining two lists about one subject and reconciling them forever.
+
+**Decision:**
+- A culture name carries an optional category drawn from `top_categories`, the same
+  author-managed select-or-add list the yearly tops use. `indéterminé` stays a valid resting
+  state; nothing forces the author to type culture at all.
+- `top_categories` is to be renamed when the culture screen is built. It will cover
+  restaurants and brands as well as songs and games, so the current name is already too narrow.
+
+**Alternatives Considered:**
+- A separate `culture_kind` taxonomy -> two vocabularies for one subject, kept in sync by hand.
+- Free text -> the aggregation problem [ADR-005](decisions.md) exists to avoid.
+- Leaving culture untyped -> workable, but it forecloses the crossing below.
+
+**Consequences:**
+- What was ranked and what was written about become one join: mentioned twelve times in 2021
+  and ranked second that year; ranked and then never written about again; written about
+  constantly and never ranked.
+- Adding a category is still typing it once, in the app, with no seed file and no migration.
+
+---
+
+### ADR-026: Review stamps record when the author last looked (2026-08-11)
+
+**Context:**
+- `tags_reviewed_at` and `names_reviewed_at` read as done flags, which breaks in three ways: a
+  re-run of a pass adds proposals to entries already marked reviewed, editing the prose can
+  invalidate tags that were vetted, and a better classifier prompt would otherwise mean
+  wiping 1151 stamps to see its output.
+- Separately, the review screen conflated jobs that work in different units. Typing a name is
+  one decision covering every entry it appears in; vetting a mention or a tag is per entry. A
+  single queue with one progress bar cannot describe either honestly.
+
+**Decision:**
+- A stamp is a timestamp of the last review, not a boolean. "Needs attention" is derived: any
+  `source='model'` row created after the stamp, or `entries.updated_at` past it.
+- Name triage needs no stamp of its own. Its state is already `kind_source` flipping from
+  `model` to `author`, which is what `v_name_queue` reads.
+- Two screens, not tabs. **Le lexique** works by name off `v_name_queue`. **La relecture**
+  works by entry. Each states its own denominator and never a blended one, the counting rule
+  of [ADR-019](decisions.md).
+- The lexique is the recommended order, not a hard gate.
+
+**Alternatives Considered:**
+- Clearing the stamp when new proposals arrive -> destroys the record of work already done,
+  and one improved pass would erase the whole corpus's review history.
+- A `reviewed` boolean -> cannot express "vetted in March, gained two proposals in August",
+  which is the normal state of an archive under an improving pipeline.
+- One queue with tabs -> what was designed first. Makes dictionary-building and proofreading
+  look like one gesture and makes the progress number meaningless.
+
+**Consequences:**
+- Re-running a pass is cheap and non-destructive, which is what makes [ADR-023](decisions.md)
+  practical.
+- Editing an entry surfaces it as *modifié depuis la relecture* with no new column and no
+  trigger.
+- [ADR-021](decisions.md)'s "one review stamp, not two" is about *mentions inside an entry*.
+  It does not cover name triage, and reads as though it might.
+
+---
+
+### ADR-025: A group expands into its members when tagged (2026-08-11)
+
+**Context:**
+- `names.kind = 'group'` is a named set of people ("le trio", "la squad D&D"), and the app
+  should let the author tag the group and have everyone in it tagged on the entry.
+- Membership needed somewhere to live, and the expansion needed a rule: write a row per
+  member, or compute presence from membership at query time.
+
+**Decision:**
+- One table, `name_members`, group and person both pointing at `names`, with the same
+  kind-enforcing triggers `person_relationships` already uses. Membership carries no dates.
+- Selecting a group **writes an `entry_names` row per member**, as `author`, editable and
+  deletable afterwards.
+- The group gets its own `entry_names` row only when the text actually names it. Used as a
+  shortcut over prose that names nobody, there is no group row, only the members.
+
+**Alternatives Considered:**
+- Deriving presence from membership at query time -> tidier, and wrong twice. It cannot express
+  an absent member without storing a negative, which this schema avoids everywhere. And
+  editing a group would retroactively rewrite who was in every past entry: the same
+  reproducibility failure that makes `person_avatars` append-only ([ADR-003](decisions.md)).
+- Dated membership -> unnecessary. Expanding at insert time already froze what was true that
+  day, so later membership edits leave history alone.
+
+**Consequences:**
+- The trio met and Noémie was not there: delete her row. No special case.
+- The reading view needs no special handling. It marks people by matching names and aliases
+  against the text, so a member who is not written in the entry simply does not match. The
+  mark stays honest about the page while the tag stays honest about who was there.
+
+---
+
+### ADR-024: Sensitivity is an audience filter, not a reader shield (2026-08-11)
+
+**Context:**
+- `nsfw_level` and `entry_nsfw_tags` were being designed as protection between the author and
+  their own writing: masked previews, sensitive entries withheld from resurfacing.
+- That is not what they are for. The author does not need shielding from their own archive.
+  The question sensitivity answers is what can safely go into a book someone else will hold.
+- Which is what the schema always said: [database.md](database.md) maps every level to a
+  *book treatment*, not to a reading behaviour.
+
+**Decision:**
+- **Categories decide what is in; the level decides how the book presents what is in.** The
+  volume composer scopes by category, because sharing is not a linear scale: printing deuil
+  for family and not sexualité is a normal choice and no number orders it. An included entry's
+  level then drives its treatment, from no warning to a full warning page.
+- No masking anywhere by default. A single *mode privé* toggle, off by default, blurs anything
+  above level 0 with a crossed-eye affordance and the categories showing, for when someone
+  else can see the screen. That is the only reason blur exists.
+- Nothing is withheld from resurfacing.
+- The local model proposes both the level and the categories, under the usual provenance
+  rules: `source` on `entry_nsfw_tags`, and `nsfw_source` plus a review stamp on `entries`.
+  It runs as its own pass, not folded into the theme and emotion classifier.
+- It should lean toward over-flagging. Clearing a false flag costs one click; a miss reaches a
+  printed book.
+
+**Alternatives Considered:**
+- Masking driven by level in every list -> paternalistic, and it makes the app tedious against
+  its own content. Level 1 is "sensitive but not graphic" and is probably the common case.
+- Withholding level 3 from resurfacing -> designed for a harm the author does not have.
+- Folding sensitivity into the existing tag classifier call -> cheaper per entry, but mixing
+  objectives degrades all three, and the sensitivity prompt needs re-running alone as it is
+  tuned.
+- Excluding a single passage rather than a whole entry -> real, and out of scope for v1. When
+  it returns, the mechanism is a span anchored in the text, which
+  [ADR-022](decisions.md) already builds.
+
+**Consequences:**
+- Two volumes over one date range for two audiences becomes free: same years, different
+  excluded categories.
+- That is the second thing pointing at volumes eventually becoming stored rows, which
+  [ADR-022](decisions.md) deferred. Still deferred.
+- The classifier prompt must be explicit that a sensitivity category is not a theme. *Deuil*
+  and *Santé* exist as themes, `grief` and `mental_health` as categories, and they are not the
+  same fact. Left implicit, the model will mirror the themes and half the archive comes back
+  flagged.
+
+---
+
+### ADR-023: A dictionary pass after triage, not a second NER run (2026-08-11)
+
+**Context:**
+- The first spaCy pass ([ADR-021](decisions.md)) discovers what the corpus names, guessing each
+  mention independently. It misses mentions of names it elsewhere found, because the label is
+  decided per occurrence.
+- Once the lexique is triaged, `names.display_name` plus `name_aliases` is a resolver: a list
+  of every spelling that means something known.
+- The question was whether to re-run NER over the corpus to recover what it missed.
+
+**Decision:**
+- The second pass is deterministic string matching against display names and aliases, not a
+  model. Perfect recall on known forms, no inference, cheap enough to re-run after every
+  triage session rather than once.
+- Matching normalizes case and NFC/NFD and respects word boundaries, since a dictionary match
+  is exact by definition and inherits none of NER's tolerance.
+- A form belonging to more than one name is proposed and flagged, never asserted. Nothing in
+  the sentence says which Rémi it is, and the pass does not get to guess.
+- `dismissed` names are never matched.
+- New rows land as `source='model'` and surface through the staleness rule: a review stamp
+  records when the author last looked, so an entry gains new proposals without losing its
+  history.
+- Separately, the local model may propose a name's `kind` in the lexique from a few sample
+  contexts. `kind_source` stays `model` until the author touches it. This turns the queue from
+  2866 blanks into 2866 guesses to confirm or correct.
+
+**Alternatives Considered:**
+- Re-running spaCy -> the label is a coin flip per mention, which is the premise of
+  [ADR-021](decisions.md). A second run costs a full pass and still misses known names.
+- One NER pass and nothing after -> known names stay unfound across the corpus, and triage
+  work does not compound.
+- Deriving mentions at query time from the alias list instead of writing rows -> editing an
+  alias would silently change which entries mention whom, retroactively. Same reproducibility
+  failure refused for group expansion and for `person_avatars`.
+
+**Consequences:**
+- Triage compounds backwards. Typing one name recovers its missed mentions across eight years,
+  which the lexique should show: "retrouvé 41 fois de plus".
+- Re-runs need `UNIQUE (entry_id, name_id)` to stay idempotent.
+- **Rejected mentions come back.** Rejecting a mention deletes its row and no negative is
+  stored ([ADR-016](decisions.md), [ADR-021](decisions.md)), so the next dictionary pass
+  re-adds it. Sweeping before proofreading an entry hides most of this. If it becomes a real
+  annoyance the fix is a per-mention negative, which amends the no-stored-negatives stance
+  rather than extending it. Deliberately not decided here.
+
+---
+
+### ADR-022: Entry highlights, where the quote outranks its position (2026-08-11)
+
+**Context:**
+- Not everything in the archive gets printed. The author needs to mark the sentences and
+  excerpts worth keeping, and that judgment is the one thing no model can supply.
+- `book_citations` already stores the text of a quote from someone else's book. Entries had
+  no equivalent for the author's own prose.
+- A highlight is a span inside `entries.content`, and `content` gets edited for years after
+  the highlight is made. Whatever anchors it has to survive that.
+- The volume composer will want to pull specific sentences out of an entry and place them in
+  the book. Book design is deferred and is new territory, so nothing about print layout is
+  decided here.
+
+**Decision:**
+- One table, `entry_highlights`: `entry_id`, `text`, `start_offset`, `end_offset`.
+- **The stored `text` is the source of truth.** The offsets are a convenience anchor into the
+  stored Markdown, not into rendered output.
+- Resolution is derived at read time, never stored. The text still sitting at the offsets
+  means the highlight is clean. A single exact match elsewhere in the entry means the prose
+  above it shifted, so the app re-anchors silently. Zero matches or several means its
+  position is genuinely unknown: the highlight becomes an orphan, still intact and still
+  printable, surfaced in the review queue as *citation détachée*.
+- No `kind`, no `note`, no `source`. A highlight is author-written by definition, which makes
+  it the only dimension in the schema with no model involvement.
+- Overlaps are allowed, and a highlight may span paragraphs.
+- Where a highlight lands in a book is not stored. A volume stays a date-range filter as
+  described in [database.md](database.md).
+
+**Alternatives Considered:**
+- Character offsets alone -> the standard approach, and the wrong one here. Editing a
+  paragraph above a highlight slides every highlight below it and the app then marks the
+  wrong sentence. Silent corruption is the failure mode this project exists to avoid.
+- Anchoring into the rendered HTML instead of the Markdown -> couples the data to the current
+  renderer, the coupling refused in [ADR-003](decisions.md).
+- Storing the resolution status on the row -> a cache that lies the moment the entry is
+  edited. Derived counts are already the pattern ([ADR-019](decisions.md)).
+- A `kind` column (citation, ouverture, drôle) -> a taxonomy invented before a single book
+  exists. If the categories turn out to be real, they are additive later.
+- Storing per-volume placement now -> volumes are not stored state, and print requirements
+  are unknown. Deferring costs nothing: highlights marked today are all still there when the
+  book flow is designed.
+- Reusing `book_citations` -> the same shape but a different fact. That table holds someone
+  else's writing plus the author's reflection on it; a highlight is the author's own sentence
+  and needs no gloss.
+
+**Consequences:**
+- A quote keeps saying what it said on the day it was marked, even if the entry is tidied
+  years later.
+- Drift is visible and repairable instead of silently wrong, and silent re-anchoring is safe
+  precisely because the text, not the position, is what gets printed.
+- Print treatment stays open. In the app a highlight is a wash on the running text; in the
+  book it becomes a pulled quote block or inline brackets, decided at book design.
+- The reading view gains a third inline mark alongside people and places, which is what
+  drives the *calques* control in the design prompts.
+- Pre-cutover, so this lands as a direct edit to `schema.sql` rather than a migration
+  ([ADR-010](decisions.md)).
+
+---
+
 ### ADR-021: One `names` table, because the NER label is not reliable (2026-08-06)
 
 **Context:**
