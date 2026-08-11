@@ -33,6 +33,77 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-11 - Design prompts, highlights, and what the app is for between sessions
+
+**What We Worked On:**
+- Wrote a set of prompts for prompt-to-prototype tools, in a new `00_briefing/designs/`
+  folder: the whole app, the emotion wheel, the heatmap calendar, and resurfacing. Built from
+  the schema rather than from the earlier `app_design.md` brief, which had been written
+  against Lovable before much of the model existed.
+- Settled entry highlights and recorded them as [ADR-022](decisions.md): one table, the quote
+  text is the truth, the offsets are a convenience, drift is derived and surfaced rather than
+  silently mis-marked.
+- Settled the colour rule after a few passes: color names a dimension (extraits, personnes,
+  lieux as three highlighters), people own the illustrated channel through the avatars, and
+  themes stay typographic.
+- Then worked a list of eight design problems one at a time, four corrections and four new
+  ideas, producing [ADR-023](decisions.md) through [ADR-027](decisions.md) and two more design
+  prompts (`05-year-and-statistics.md`, `06-people-over-time.md`).
+
+**What Went Well:**
+- Writing the prompts from the schema surfaced two things the model already had and the
+  design had never used: the `prompt` entry type, and personal time as a way to resurface
+  entries by age instead of by date. Both became `04-resurfacing.md`.
+- The precision-on-every-date rule turned out to be the sharpest thing to hand a prototyping
+  tool. It forces honest answers on screens that would otherwise be generic (the day stack,
+  the heatmap square, the review card).
+
+**What Could We Do Better:**
+- The first colour proposal (people own hue, one color per person, highlights kept
+  deliberately colorless) was argued from category rather than from span length. A name is two
+  words and an excerpt is two sentences; the mark should fit what it marks. The author's
+  version, three highlighters, is both simpler and more characterful.
+- Ideas were pitched a little too readily as a set. The useful ones were the two that came
+  from the existing model, and they landed better than the invented ones.
+
+**Friction Points:**
+- The pull toward a calm, gray, tasteful reader (what these tools produce by default) fights
+  the wish for the app to have a personality. Naming the base as deliberately quiet *so the
+  marks can be loud* resolved it.
+
+- Two proposals were wrong in the same way, assuming the author needed protecting from their
+  own archive: withholding sensitive entries from resurfacing, and sizing the avatar strip by
+  mention count. Sensitivity turned out to be an audience question, and the strip is about who
+  was written about rather than who mattered. Both corrections made the feature simpler.
+
+**Key Takeaways:**
+- The app's personality is the same trait as its data rule: it refuses to assert what it does
+  not know. Precision on dates, provenance on tags, drift on highlights, visible gaps in the
+  day stack, no ranking on the avatar strip. Every screen is a chance to show that, or to
+  break it.
+- Highlights are the one dimension with no model involvement, which is a good reason for them
+  to look and behave differently from everything else.
+- Book design is deferred on purpose, so nothing about print layout is being decided by
+  accident in the meantime. Highlights marked now survive whatever that turns out to be.
+- Reviewing by name and reviewing by entry are different jobs and cannot share a progress bar.
+  The schema already knew this; the design had to catch up.
+- Several times the right answer was "the schema already handles it, derive it": review
+  staleness, group history, the year page's counts. The recurring mistake was reaching for a
+  new column.
+
+**Schema follow-ups, not yet applied to `schema.sql` or `database.md`:**
+- `entry_highlights` ([ADR-022](decisions.md)) and `name_members` ([ADR-025](decisions.md)).
+- `source` on `entry_nsfw_tags`, `nsfw_source` and a review stamp on `entries`
+  ([ADR-024](decisions.md)).
+- An optional category on culture names, pointing at `top_categories`, which is itself due for
+  a rename ([ADR-027](decisions.md)).
+- `UNIQUE (entry_id, name_id)` on `entry_names` for idempotent dictionary re-runs
+  ([ADR-023](decisions.md)).
+- Drop `annual_stats_json` from `yearly_reviews`: derivable counts, and the one place a stored
+  number can disagree with its rows.
+
+---
+
 ### 2026-08-06 - Reading the queue, and rebuilding around it
 
 **What We Worked On:**
