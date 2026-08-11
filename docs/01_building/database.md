@@ -83,6 +83,9 @@ prose-shaped types (see `entry_types`). Structured artifacts (`books`, `alphabet
 | content | TEXT |
 | source | TEXT |
 | nsfw_level | INTEGER |
+| nsfw_source | TEXT |
+| nsfw_classified_at | DATETIME |
+| nsfw_reviewed_at | DATETIME |
 | tags_classified_at | DATETIME |
 | tags_reviewed_at | DATETIME |
 | entities_classified_at | DATETIME |
@@ -117,7 +120,15 @@ each book is a snapshot).
 
 `nsfw_level` is a graded sensitivity score from 0 to 3. It drives *how* the book
 treats a section. The categories (*what* the content is) live in `entry_nsfw_tags`. See
-the [NSFW section](#nsfw) below.
+the [NSFW section](#nsfw) below. The local model proposes both, so the level carries
+`nsfw_source` and its own pair of stamps, exactly like the tag and entity passes
+([ADR-024](decisions.md)).
+
+**Every `*_reviewed_at` records when the author last looked, not that the entry is done.**
+"Needs attention" is derived: a `source='model'` row created after the stamp, or `updated_at`
+past it (the prose was edited since). That is what lets an improved classifier prompt be
+re-run over the corpus without erasing 1151 entries' worth of review, and what lets an entry
+honestly read *relue le 3 mars, 2 nouvelles suggestions* ([ADR-026](decisions.md)).
 
 `tags_classified_at` / `tags_reviewed_at` track the tag pass: the first is stamped when the
 classifier has processed the entry (even if it found no tags), the second when the author
@@ -129,6 +140,11 @@ The first marks that the pass ran (an entry may legitimately name nothing at all
 of rows isn't proof the work was done), the second that the author has vetted what it found.
 One review stamp, not two: people, places and culture are one queue now that they are one
 table. See [ADR-018](decisions.md), [ADR-021](decisions.md).
+
+That stamp covers vetting the *mentions inside this entry*. Typing a name itself is a global
+decision covering every entry it appears in, its state is `names.kind_source`, and it needs no
+stamp here. The two are different jobs in different units and get different screens: *le
+lexique* works by name, *la relecture* works by entry ([ADR-026](decisions.md)).
 
 ### `entry_types`
 Normalized list of entry types, the prose-shaped types stored in `entries`. Seeded from
@@ -179,6 +195,7 @@ across mentions ([ADR-021](decisions.md)).
 | lat | REAL |
 | lng | REAL |
 | place_kind | TEXT |
+| culture_category_id | INTEGER |
 
 `kind` is `person` \| `place` \| `culture` \| `group` \| `unknown`. **Moving something between
 types is this one column**, which is why the types share a table at all. `unknown` is where a
@@ -198,7 +215,14 @@ by deleting its `entry_names` row ([ADR-016](decisions.md), revised by
 
 `lat` / `lng` / `place_kind` only mean anything for a place, and a `CHECK` enforces that.
 Coordinates are never filled by the pass: it stays offline, and the map module geocodes at
-review.
+review. Many places never get any: *chez Camille*, *le chalet* are real places in the writing
+and are not points, which is a resting state and not an unfinished one.
+
+`culture_category_id` only means anything for culture, same `CHECK`. It points at
+[`top_categories`](#top_categories), the list the yearly tops already use, rather than a second
+vocabulary about the same subject. Optional, so `unknown` stays fine. What it buys is one join
+between what was ranked in a year and what was actually written about
+([ADR-027](decisions.md)).
 
 After a pass this is a working set, not a curated list. A count of rows is not a count of
 people until the triage is done.
@@ -225,6 +249,26 @@ people share a first name. `UNIQUE (name_id, alias)` allows it on purpose. The p
 the row with the most mentions and `lifebook.db.curate conflicts` lists every ambiguous
 spelling, because nothing in an entry says which Rémi it means.
 
+### `name_members`
+Who is in a group. A `group` is a named set of people (*le trio*, *la squad D&D*) that the
+author defines by hand; both columns point at `names`, and triggers enforce that one is a
+group and the other a person.
+
+| Field | Type |
+|---|---|
+| id | INTEGER |
+| group_id | INTEGER |
+| person_id | INTEGER |
+
+**Tagging a group writes an `entry_names` row per member.** Presence is not derived from this
+table at query time, for two reasons ([ADR-025](decisions.md)). Derivation could not express
+the trio meeting without Noémie except by storing a negative, which this schema avoids
+everywhere. And editing a group would retroactively rewrite who was in every past entry, the
+same reproducibility failure that makes `person_avatars` append-only.
+
+Membership therefore carries no dates: expanding at insert time already froze what was true
+that day. The group itself gets an `entry_names` row only when the text actually names it.
+
 ### Views
 The unified table is a storage decision, not an API. Clients ask for what they mean and never
 write a `kind` filter or remember to exclude dismissed rows:
@@ -233,8 +277,10 @@ write a `kind` filter or remember to exclude dismissed rows:
 |---|---|
 | `v_people` | active names of kind `person` |
 | `v_places` | active places, with coordinates |
-| `v_culture` | active culture |
+| `v_culture` | active culture, with its category |
+| `v_groups` | active groups |
 | `v_name_queue` | what the pass guessed and the author has not typed yet, commonest first |
+| `v_highlights_detached` | highlights whose sentence is no longer findable in its entry |
 
 Because a foreign key can check that a row exists but not what `kind` it is, triggers enforce
 the rest: `person_relationships` and `person_avatars` must point at a person, and a person
@@ -457,12 +503,55 @@ classified," and answer "classified before theme X existed?" against `themes.cre
 `intensity` (0..1) scales the emotion's `valence` for the climate curve. See
 [ADR-016](decisions.md); `confidence` and `list_version` were dropped there.
 
+### `entry_highlights`
+A marked span of the author's own prose: *this one is worth keeping*. Not everything gets
+printed, and this is how the printed book is chosen.
+
+| Field | Type |
+|---|---|
+| id | INTEGER |
+| entry_id | INTEGER |
+| text | TEXT |
+| start_offset | INTEGER |
+| end_offset | INTEGER |
+
+**`text` is the source of truth and is what gets printed.** The offsets are a convenience
+anchor into `entries.content` (0-based, into the stored Markdown, never into rendered output,
+which would tie the data to whichever renderer is current). Resolution is derived at read
+time and never stored:
+
+| State | Meaning |
+|---|---|
+| text still at the offsets | clean |
+| a single exact match elsewhere | the prose above it shifted; re-anchor silently |
+| zero or several matches | position genuinely unknown; an orphan, listed as *citation détachée* |
+
+The quote survives all three, which is the point of storing it. `v_highlights_detached`
+surfaces the third case; the second is resolved in Python and never reaches the view.
+
+No `source` column: this is the only dimension in the schema with no model involvement.
+No `kind` and no `note` either, since a taxonomy of highlights would be invented before a
+single book exists, and unlike `book_citations` there is no other author to react to.
+Overlaps are allowed and a highlight may span paragraphs. Where a highlight lands in a book
+is not stored ([ADR-022](decisions.md)).
+
 ---
 
 ## NSFW
 
-Two separate things: a **level** (intensity → how the book warns) on the entry, and
-**tags** (topic → what the content is) via the join table.
+Sensitivity is an **audience** question, not a shield between the author and their own
+writing. It answers what can go into a book someone else will hold, which is why every level
+below maps to a book treatment rather than to a reading behaviour ([ADR-024](decisions.md)).
+
+Two separate things, with two separate jobs:
+
+- **the categories** (topic → what the content is) decide what a volume *includes*. Sharing is
+  not a linear scale: printing deuil for family and not sexualité is a normal choice and no
+  number orders it, so the volume composer scopes by category.
+- **the level** (0–3) decides how the book *presents* what is included.
+
+Nothing is masked in the app by default. A single *mode privé* toggle, off by default, blurs
+anything above level 0 for when another person can see the screen.
 
 ### Sensitivity levels (`entries.nsfw_level`)
 A fixed 0–3 scale, each tied to a concrete book treatment:
@@ -495,12 +584,14 @@ Starting set (topic-based, multi-label, edit once ingestion shows what's really 
 > into `sexual`.
 
 ### `entry_nsfw_tags`
-Many-to-many relationship.
+Many-to-many relationship. Machine-proposed like any other tag, so it carries the same
+`source` provenance; review state is `entries.nsfw_reviewed_at`.
 
 | Field | Type |
 |---|---|
 | entry_id | INTEGER |
 | nsfw_tag_id | INTEGER |
+| source | TEXT |
 
 A sensitive entry combines its level with its categories:
 ```json
@@ -526,11 +617,15 @@ Calendar-year scalars that don't belong to any single entry.
 | year | INTEGER |
 | word_of_year | TEXT |
 | retrospective | TEXT |
-| annual_stats_json | TEXT |
 
 The year's *événements marquants* for the separator page are the `events` tagged in
 that year (optionally a curated subset). No separate column needed. The yearly
 "top N" lists (songs, games, books, …) live in `top_lists` / `top_list_items` below.
+
+No stats column. An `annual_stats_json` was dropped: those counts derive from the entries in
+the range, and a stored copy was the one place in the schema where a number could disagree
+with the rows under it, the same reasoning as the bucketlist fraction
+([ADR-019](decisions.md)).
 
 > The personal-time counterpart (the year-in-review *by age*) is a `birthday` entry
 > rather than a table, on the personal-time axis via `date − config.author_birthdate`.
