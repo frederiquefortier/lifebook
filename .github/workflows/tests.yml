@@ -1,25 +1,25 @@
 name: tests
 
-  on:
-    push:
-      branches: [main]
-    pull_request:
+on:
+  push:
+    branches: [main]
+  pull_request:
 
-  jobs:
-    pytest:
-      runs-on: ubuntu-latest
-      steps:
-        - uses: actions/checkout@v4
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
-        - name: Install uv
-          uses: astral-sh/setup-uv@v6
-          with:
-            # Keyed on uv.lock. Matters here: the French spaCy model is a ~500 MB wheel
-            # pinned in [tool.uv.sources], downloaded once and reused on every later run.
-            enable-cache: true
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          # Keyed on uv.lock. Matters here: the French spaCy model is a ~500 MB wheel
+          # pinned in [tool.uv.sources], downloaded once and reused on every later run.
+          enable-cache: true
 
-        - name: Install Python and dependencies
-          run: uv sync --all-extras --dev
+      - name: Install Python and dependencies
+        run: uv sync --all-extras --dev
 
-        - name: Run the suite
-          run: uv run pytest -q
+      - name: Run the suite
+        run: uv run pytest -q
