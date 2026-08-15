@@ -1,5 +1,7 @@
 # Lifebook
 
+[![tests](https://github.com/frederiquefortier/lifebook/actions/workflows/tests.yml/badge.svg)](https://github.com/frederiquefortier/lifebook/actions/workflows/tests.yml)
+
 **Lifebook turns years of French journals and notes into one queryable SQLite archive, enriches it with local NLP, and renders any date range into a print-ready book.**
 
 The book is just a snapshot; the real product is the archive beneath it, built so the data outlives every tool that touches it.
