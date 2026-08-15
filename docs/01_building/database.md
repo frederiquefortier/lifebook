@@ -21,6 +21,63 @@ Design notes:
 
 ---
 
+## The core cluster
+
+The 32 tables are listed in full below. This is the part that carries the project's two
+invariants, so it is worth seeing at once: an entry is the atomic unit, and every dimension
+the machine can write carries a `source`. `entry_highlights` is the exception that proves it,
+being the one thing only the author writes.
+
+```mermaid
+erDiagram
+    entries ||--o{ entry_names : ""
+    entries ||--o{ entry_themes : ""
+    entries ||--o{ entry_emotions : ""
+    entries ||--o{ entry_nsfw_tags : ""
+    entries ||--o{ entry_highlights : ""
+    names   ||--o{ entry_names : ""
+    themes  ||--o{ entry_themes : ""
+    emotions ||--o{ entry_emotions : ""
+    nsfw_tags ||--o{ entry_nsfw_tags : ""
+    names   ||--o{ name_aliases : ""
+    names   ||--o{ name_members : "group"
+    names   ||--o{ person_relationships : ""
+    names   ||--o{ person_avatars : ""
+
+    entries {
+        date date_and_precision
+        int nsfw_level
+        text nsfw_source "model | author"
+        datetime tags_reviewed_at "last looked, not done"
+        datetime names_reviewed_at "last looked, not done"
+    }
+    names {
+        text display_name
+        text kind "person|place|culture|group|unknown"
+        text kind_source "model | author"
+        text status "active | dismissed"
+    }
+    entry_names {
+        text source "model | author"
+    }
+    entry_themes {
+        text source "model | author"
+    }
+    entry_emotions {
+        real intensity
+        text source "model | author"
+    }
+    entry_nsfw_tags {
+        text source "model | author"
+    }
+    entry_highlights {
+        text text "the quote, and the truth"
+        int start_offset "a hint, not the truth"
+    }
+```
+
+---
+
 ## Schema conventions (how the DDL realizes this in SQLite)
 
 The tables below are described conceptually; the authoritative DDL is

@@ -31,6 +31,78 @@ Document new concepts, techniques, and knowledge gained. Reference this file to 
 
 <!-- Add new entries below this line, newest first -->
 
+### 2026-08-07 - Making a classifier cite its evidence helps one dimension and hurts the other
+
+**What Was New:**
+- A 7B local model over-tags. On a 31-entry graded sample it put 12 emotions on one rafting
+  entry, `boredom` and `powerlessness` among them, and reached for `direction de vie` on 11
+  entries in 31, including a restaurant meal and a walk in the woods.
+- The obvious fix is to make the model quote the passage carrying each label, on the theory
+  that a label you have to justify is one you cannot pick by default.
+- It worked on emotions and backfired on themes, which is only visible if the two are
+  measured separately.
+
+**Key Points:**
+
+| Prompt | Emotions per entry | 12-emotion entry | `direction` picked |
+|---|---|---|---|
+| v1, no evidence rule | 4.2 | 12 | 8 |
+| v2, evidence on both calls | 3.2 | 7 | 13 |
+| v3, evidence on emotions only | 3.2 | 7 | 8 |
+
+- The emotion tail collapsed without losing the real signal: the rafting entry kept its
+  `excitement`.
+- Themes went the wrong way because the model can always find *some* sentence about plans or
+  choices, so the citation rule licensed the vague label instead of restraining it.
+- The theme fix belonged in the label definitions, not the prompt. `direction` now reads "le
+  cap qu'on donne à sa vie… pas les décisions ordinaires d'une journée", and `learning`
+  widened past school. A label system lives on where its boundaries are drawn.
+- A citation the model invents is worse than none, so `_grounded()` checks the quote against
+  the text and counts the misses. It never drops a label, because dropping would change what
+  the two runs are comparing.
+- The two calls are independent, so prompt versions mix freely. `PROMPTS` keeps all three and
+  the default is the measured combination rather than the newest one.
+
+**Sources:**
+- `src/lifebook/nlp/classify.py`, the `PROMPTS` table and `theme_system_v2` / `emotion_system_v2`.
+- Graded review files in `data/local/`, written by `--out`.
+
+---
+
+### 2026-08-06 - A NER label is not stable enough to route on
+
+> Names in this file, and everywhere else in the repo, are pseudonyms. The counts are the
+> real measurements; the people are not identifiable.
+
+**What Was New:**
+- spaCy assigns an entity label per mention, independently each time. Over a corpus, the same
+  name comes back as a different type on different occurrences.
+- The first design routed on that label: `PER` to people, `LOC` to places, `ORG` and `MISC`
+  discarded. Reading one queue by hand killed the premise.
+
+**Key Points:**
+
+| Form | PER | LOC | MISC | What it actually is |
+|---|---:|---:|---:|---|
+| Éloi | 6 | 0 | 83 | person |
+| Rémi | 85 | 0 | 46 | person |
+| Loubie | 0 | 49 | 9 | person |
+
+- Routing on the label filed Éloi under 3 entries when the raw output had him in 49. The
+  loss was invisible: nothing errored, the queue simply looked shorter than the truth.
+- The type is a property of the *name*, not of the mention. So one table, one `kind` column,
+  and moving something between types is one update.
+- `unknown` had to be a real state rather than a failure. Most of the culture arrives that
+  way, and so do people the model never recognised.
+- Deleting junk needed a tombstone. Without one, dismissing `Ça` means it returns from any of
+  its 432 unreviewed entries on the next run. That is the only stored negative in the schema.
+
+**Sources:**
+- [ADR-020 and ADR-021](decisions.md), the second revising the first.
+- `src/lifebook/db/schema.sql`, the `names` table comments.
+
+---
+
 ### 2026-07-05 - Local LLM for classification: engine vs consumer, and Qwen for French
 
 **What Was New:**
