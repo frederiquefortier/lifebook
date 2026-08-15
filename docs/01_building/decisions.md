@@ -300,8 +300,8 @@ Document architectural choices with context, alternatives considered, and trade-
   and missed everyone never labelled `PER` at all.
 - Discarding `ORG` and `MISC` also threw away something wanted: brands, films, games,
   series, food, institutions. The author asked to keep them as a snapshot of the period.
-- Two more defects surfaced in the same reading: 131 spans hold two names (`Zed et Ivo`), and
-  27 are a role word glued to a name (`papa sophie`).
+- Two more defects surfaced in the same reading: 131 spans hold two names (`Zed et Rey`), and
+  27 are a role word glued to a name (`papa jérémie`).
 - And a requirement the old model could not meet: junk deleted in the app has to stay
   deleted. `Ça` is in 432 entries, so any unreviewed one rebuilds it on the next run.
 
@@ -322,8 +322,8 @@ Document architectural choices with context, alternatives considered, and trade-
   holds for a mention, which is per-entry and covered by the review stamp, but not for a
   name, whose junk-ness is a corpus-wide fact. It is the only negative in the schema.
 - **Spans are split** on conjunctions (`et`, `&`, `pis`) and on a leading role word.
-  `Zed et Ivo` is two people; `Alma & son chum` is `Alma` plus a role phrase left whole
-  for the relationship layer; `papa sophie` is two.
+  `Zed et Rey` is two people; `Elias & son chum` is `Elias` plus a role phrase left whole
+  for the relationship layer; `papa jérémie` is two.
 - **And trimmed of the words that came along with the name.** `texté Zed`, `Milo ensemble`
   and `Rémi à la` are one name plus noise, not names. Two signals are needed and neither
   is sufficient alone: part of speech catches the function words (`Ça` is a `PRON` 231 times
@@ -342,8 +342,8 @@ Document architectural choices with context, alternatives considered, and trade-
   one while those rows exist, and coordinates only exist on a place.
 - **Merge and split are first-class operations** (`lifebook.db.curate`), because both are
   judgements the pass cannot make. Merging folds rows together, moves their mentions, and
-  can keep the dropped spellings as aliases, which is right for a real variant (`sam` into
-  `Sam`) and wrong for a bad span, since `ensemble` is not a way of writing Milo's name.
+  can keep the dropped spellings as aliases, which is right for a real variant (`bruno` into
+  `Bruno`) and wrong for a bad span, since `ensemble` is not a way of writing Milo's name.
   `--drop-aliases` discards them; the mention survives either way, which is the point of
   merging rather than dismissing. Splitting moves chosen mentions onto a new row, since the
   entries are the only evidence for which of two people was meant.
@@ -398,7 +398,7 @@ Document architectural choices with context, alternatives considered, and trade-
   [product.md](../00_briefing/product.md) mean where the author *was*. An entry that says
   "j'aimerais aller au Japon" mentions Japan and happened in a kitchen.
 - **People.** `entry_people` needs a `person_id`, so something has to turn a surface string
-  into a `people` row. spaCy hands over strings: `Maman`, `Camille`, `Camille-Ève` and `M-E` are
+  into a `people` row. spaCy hands over strings: `Maman`, `Camille`, `Camille-Ève` and `C-E` are
   four strings and possibly one person.
 
 **Decision:**
@@ -462,7 +462,7 @@ Document architectural choices with context, alternatives considered, and trade-
 - `entry_people.person_id` is `ON DELETE RESTRICT`, so rejecting a false positive means
   clearing its join rows first. A wart the consolidation UI has to absorb.
 - After the first pass: 811 person aliases across 784 people, 26 of whom are written more
-  than one way (`Val` / `val` / `Éli`, `Naïa` / `Naia`). Those are free merges the queue no
+  than one way (`Val` / `val`, `Naïa` / `Naia`). Those are free merges the queue no
   longer has to ask about.
 - The app must set `name_source = 'author'` whenever it writes `display_name`, and add the
   new spelling as an alias if it is not one already. Nothing enforces that at the schema

@@ -318,9 +318,9 @@ def write_entry_names(con, entry: dict, name_ids: list[int]) -> None:
     )
 
 
-def run(entries: list[dict], commit: bool, model: str, log) -> None:
+def run(entries: list[dict], commit: bool, model: str, log, db=None) -> None:
     nlp = load_nlp(model)
-    con = connect()
+    con = connect(db) if db is not None else connect()
     try:
         resolver = build_resolver(con)
         known = len(resolver)

@@ -42,6 +42,10 @@ writes the DB.
 ## Conventions
 - Meta-documentation is written in **English**; the **content (entries) is French**, and
   tooling must be French-first: NLP models, date parsing, LLM prompts ([ADR-007](docs/01_building/decisions.md)).
+- **Never a real name in Git.** Everything committed (docs, tests, code comments, ADRs,
+  demo fixtures) uses pseudonyms. Real measurements are fine and encouraged; the people
+  behind them are not identifiable. When adding an example, invent a name rather than
+  reaching for one out of the corpus.
 - **In Git:** code, scripts, label-list CSVs, schemas, app source, docs. **Out of Git:**
   `life.db` (data), exported PDFs, large files. Back up 3-2-1 (local + cloud + cold);
   **encrypt the cloud copy** ([ADR-004](docs/01_building/decisions.md)).
