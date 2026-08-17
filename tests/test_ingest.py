@@ -102,7 +102,9 @@ def test_prose_mentioning_recap_words_is_not_dropped():
         "Suite.",
     ]
     entries, _ = prose._split_file(paras, "3.0.6 - janvier", "f.docx", Counter())
-    assert entries[0].content == "Le plus beau moment de l’année, sans doute le plat du mois au resto."
+    assert entries[0].content == (
+        "Le plus beau moment de l’année, sans doute le plat du mois au resto."
+    )
     assert len(entries) == 2
 
 
@@ -145,7 +147,10 @@ def test_dateless_letter_is_held_out_not_dropped():
 
 
 def test_entry_number_matches_markers_including_suite():
-    for marker in ["Entré #184", "Entrée #5", "Entré #92 (suite)", "Entré #50 - suite", "Entré #42 – suite"]:
+    markers = [
+        "Entré #184", "Entrée #5", "Entré #92 (suite)", "Entré #50 - suite", "Entré #42 – suite",
+    ]
+    for marker in markers:
         assert ENTRY_NUMBER.match(marker), marker
     assert not ENTRY_NUMBER.match("Entré dans la maison")
 
@@ -192,12 +197,16 @@ def _seeded_db(path):
 def test_range_round_trips_through_db_and_check_rejects_reversed(tmp_path):
     con = _seeded_db(tmp_path / "t.db")
     con.commit()
-    entry = prose.Entry("2022-11-01", "day", "journal", None, "corps", "5.0.4.docx", end_date="2022-11-23")
+    entry = prose.Entry(
+        "2022-11-01", "day", "journal", None, "corps", "5.0.4.docx", end_date="2022-11-23"
+    )
     prose.load(con, [entry])
     con.commit()
 
     row = con.execute("SELECT date, end_date, source FROM entries").fetchone()
-    assert (row["date"], row["end_date"], row["source"]) == ("2022-11-01", "2022-11-23", "5.0.4.docx")
+    assert (row["date"], row["end_date"], row["source"]) == (
+        "2022-11-01", "2022-11-23", "5.0.4.docx",
+    )
 
     with pytest.raises(sqlite3.IntegrityError):  # end_date before date is refused
         con.execute(
@@ -247,7 +256,9 @@ def test_override_whole_review_stays_a_birthday():
         paras, "3.", "Lettre 3..docx", Counter(), {"mode": "whole", "date": "13-08-2020"}
     )
     assert holdout is None
-    assert (entries[0].entry_type, entries[0].precision, entries[0].date) == ("birthday", "year", "2020-08-13")
+    assert (entries[0].entry_type, entries[0].precision, entries[0].date) == (
+        "birthday", "year", "2020-08-13",
+    )
 
 
 def test_override_preamble_becomes_a_standalone_entry():
@@ -266,7 +277,9 @@ def test_override_preamble_becomes_a_standalone_entry():
 def test_override_defer_preamble_drops_it_but_keeps_dailies():
     paras = ["Mai Goals ---", "objectif un", "1e mai 2021", "Jour un."]
     stats: Counter = Counter()
-    entries, holdout = prose._split_file(paras, "3.0.10", "f.docx", stats, {"mode": "defer_preamble"})
+    entries, holdout = prose._split_file(
+        paras, "3.0.10", "f.docx", stats, {"mode": "defer_preamble"}
+    )
     assert holdout is None
     assert [(e.date, e.content) for e in entries] == [("2021-05-01", "Jour un.")]
     assert stats["deferred_preamble"] == 2
@@ -275,7 +288,9 @@ def test_override_defer_preamble_drops_it_but_keeps_dailies():
 def test_override_end_dates_binds_content_to_the_date_below_it():
     # The parser's default would misdate these by one; end_dates fixes the association.
     paras = ["Réflexion du nouvel an.", "18 janvier 2025", "Après le 18.", "3 février 2025"]
-    entries, holdout = prose._split_file(paras, "7.0.6-7", "f.docx", Counter(), {"mode": "end_dates"})
+    entries, holdout = prose._split_file(
+        paras, "7.0.6-7", "f.docx", Counter(), {"mode": "end_dates"}
+    )
     assert holdout is None
     assert [(e.date, e.content) for e in entries] == [
         ("2025-01-18", "Réflexion du nouvel an."),
@@ -318,18 +333,26 @@ def test_override_skip_yields_no_entries_and_no_holdout():
 def test_override_whole_titles_the_entry_with_its_label():
     # Overriding only the date must not blank the title; it defaults to the label.
     paras = ["Une lettre sans date."]
-    entries, _ = prose._split_file(paras, "4.3", "f.docx", Counter(), {"mode": "whole", "date": "08-09-2022"})
+    entries, _ = prose._split_file(
+        paras, "4.3", "f.docx", Counter(), {"mode": "whole", "date": "08-09-2022"}
+    )
     assert entries[0].title == "4.3"
     # An explicit title still wins.
     entries, _ = prose._split_file(
-        paras, "4.3", "f.docx", Counter(), {"mode": "whole", "date": "08-09-2022", "title": "Cher E.N"}
+        paras,
+        "4.3",
+        "f.docx",
+        Counter(),
+        {"mode": "whole", "date": "08-09-2022", "title": "Cher E.N"},
     )
     assert entries[0].title == "Cher E.N"
 
 
 def test_override_whole_without_prose_is_held_out_not_dropped():
     paras = ["17 mai 2020"]  # a lone date header, no prose to keep
-    entries, holdout = prose._split_file(paras, "x", "f.docx", Counter(), {"mode": "whole", "date": "20-05-2020"})
+    entries, holdout = prose._split_file(
+        paras, "x", "f.docx", Counter(), {"mode": "whole", "date": "20-05-2020"}
+    )
     assert entries == []
     assert holdout is not None and holdout.reason == "whole override but file has no prose"
 
@@ -360,7 +383,8 @@ def test_override_sections_length_mismatch_raises_with_source():
 def test_override_sections_date_mismatch_raises_with_source():
     paras = ["Titre A", "9 février 2020", "Corps A."]  # header date != override date
     override = {"mode": "sections", "sections": [{"date": "03-02-2020", "title": "Titre A"}]}
-    with pytest.raises(ValueError, match=r"f\.docx: section date 2020-02-09 does not match override 2020-02-03"):
+    expected = r"f\.docx: section date 2020-02-09 does not match override 2020-02-03"
+    with pytest.raises(ValueError, match=expected):
         prose._split_file(paras, "l", "f.docx", Counter(), override)
 
 
@@ -369,7 +393,9 @@ def test_override_sections_holds_out_stray_prose_before_the_first_title():
     paras = ["Intro sans titre.", "Titre A", "3 février 2020", "Corps A."]
     override = {"mode": "sections", "sections": [{"date": "03-02-2020", "title": "Titre A"}]}
     entries, holdout = prose._split_file(paras, "l", "f.docx", Counter(), override)
-    assert [(e.date, e.title, e.content) for e in entries] == [("2020-02-03", "Titre A", "Corps A.")]
+    assert [(e.date, e.title, e.content) for e in entries] == [
+        ("2020-02-03", "Titre A", "Corps A.")
+    ]
     assert holdout is not None and holdout.reason == "prose before first titled section"
     assert holdout.paragraphs == 1
 
@@ -395,7 +421,9 @@ def test_override_preamble_without_a_preamble_is_signaled():
 def test_load_overrides_parses_ddmmyyyy_table(tmp_path):
     path = tmp_path / "date_overrides.toml"
     path.write_text('["Lettre 2.13.docx"]\nmode = "whole"\ndate = "11-06-2020"\n', encoding="utf-8")
-    assert prose.load_overrides(path) == {"Lettre 2.13.docx": {"mode": "whole", "date": "11-06-2020"}}
+    assert prose.load_overrides(path) == {
+        "Lettre 2.13.docx": {"mode": "whole", "date": "11-06-2020"}
+    }
     assert prose.load_overrides(tmp_path / "absent.toml") == {}
 
 
@@ -459,7 +487,10 @@ def test_parse_en_date():
 
 
 def test_parse_page_reads_properties_after_the_blank_line(tmp_path):
-    _notion_page(tmp_path, "x.md", "Lettre 8.2", "November 14, 2025", "Lettres", "Fenêtre close.\nBanc chauffant.")
+    _notion_page(
+        tmp_path, "x.md", "Lettre 8.2", "November 14, 2025", "Lettres",
+        "Fenêtre close.\nBanc chauffant.",
+    )
     entry = notion._parse_page(tmp_path / "x.md")
     assert entry is not None
     assert (entry.date, entry.journal) == ("2025-11-14", "Lettres")
@@ -478,7 +509,7 @@ def test_collect_keeps_only_recent_lettres_with_content(tmp_path):
 
 def test_collect_cutover_is_inclusive_and_gap_free(tmp_path):
     # Spec for the seam: Nov 1 2025 is kept (>=), Oct 31 is dropped as a Drive duplicate.
-    assert notion.CUTOVER == dt.date(2025, 11, 1)
+    assert notion.CUTOVER == dt.date(2025, 11, 1)  # noqa: SIM300
     _notion_page(tmp_path, "on.md", "Lettre 8.1", "November 1, 2025", "Lettres", "Le seuil.")
     _notion_page(tmp_path, "before.md", "Lettre 7.99", "October 31, 2025", "Lettres", "La veille.")
     assert {e.title for e in notion.collect(tmp_path)} == {"Lettre 8.1"}
@@ -502,13 +533,20 @@ def test_build_entries_merges_sources_and_dedups(tmp_path):
     drive.mkdir()
     notion_dir = tmp_path / "notion"
     notion_dir.mkdir()
-    _write_docx(drive, "Lettre 9.0.1 - août.docx", "1 août 2025", "Jour un.", "2 août 2025", "Jour deux.")
+    _write_docx(
+        drive, "Lettre 9.0.1 - août.docx", "1 août 2025", "Jour un.", "2 août 2025", "Jour deux."
+    )
     # exact byte-duplicate download: must be deduped, not imported twice
-    _write_docx(drive, "Lettre 9.0.1 - août (1).docx", "1 août 2025", "Jour un.", "2 août 2025", "Jour deux.")
+    _write_docx(
+        drive, "Lettre 9.0.1 - août (1).docx", "1 août 2025", "Jour un.", "2 août 2025",
+        "Jour deux.",
+    )
     # a recent Notion-only entry on the far side of the seam
-    _notion_page(notion_dir, "n.md", "Lettre 9.1", "December 1, 2025", "Lettres", "Écrit dans Notion.")
+    _notion_page(
+        notion_dir, "n.md", "Lettre 9.1", "December 1, 2025", "Lettres", "Écrit dans Notion."
+    )
 
-    entries, holdouts, stats = prose.build_entries(drive, notion_dir)
+    entries, _holdouts, stats = prose.build_entries(drive, notion_dir)
 
     assert sorted(e.date for e in entries) == ["2025-08-01", "2025-08-02", "2025-12-01"]
     assert stats["dupes_removed"] == 1
@@ -527,10 +565,12 @@ def test_build_entries_flags_an_override_key_that_matched_no_file(tmp_path):
     overrides = {"Lettre 9.2.docx": {"mode": "whole", "date": "01-08-2025"},
                  "Lettre 9.9.docx": {"mode": "whole", "date": "01-08-2025"}}  # names no real file
 
-    entries, holdouts, stats = prose.build_entries(drive, notion_dir, overrides)
+    _entries, holdouts, stats = prose.build_entries(drive, notion_dir, overrides)
 
     assert stats["overrides_unmatched"] == 1
-    leftovers = [h for h in holdouts if h.reason.startswith("override key matched no ingested file")]
+    leftovers = [
+        h for h in holdouts if h.reason.startswith("override key matched no ingested file")
+    ]
     assert [h.source for h in leftovers] == ["Lettre 9.9.docx"]
 
 
@@ -546,7 +586,7 @@ def test_build_entries_matches_override_across_nfc_nfd_filenames(tmp_path):
     _write_docx(drive, nfd_name, "Une lettre sans date.")
     overrides = {nfc_key: {"mode": "whole", "date": "31-07-2022"}}
 
-    entries, holdouts, stats = prose.build_entries(drive, notion_dir, overrides)
+    entries, _holdouts, stats = prose.build_entries(drive, notion_dir, overrides)
 
     assert stats["overrides_unmatched"] == 0
     assert [(e.date, e.content) for e in entries] == [("2022-07-31", "Une lettre sans date.")]

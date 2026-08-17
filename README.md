@@ -61,6 +61,7 @@ Two writers touch the database, and neither is authoritative. The app writes hum
 ```
 repo/
   pyproject.toml  README.md  .gitignore
+  .github/        CI: lint, types, tests           # built
   src/lifebook/
     db/       schema.sql, build, seed, curate  # built
     ingest/   Word + Notion, French dates      # built
@@ -95,6 +96,8 @@ uv run python -m lifebook.demo
 ```
 
 It builds the fixtures, creates a throwaway database from the real schema, imports, and runs the entity pass. The summary is the point: what was deduplicated, what was deferred, and what was held out rather than dropped.
+
+Every push runs the same three checks GitHub does: `uv run ruff check .`, `uv run mypy`, and `uv run pytest`. All three are green, and the suite reports 143 tests.
 
 ## Challenges
 

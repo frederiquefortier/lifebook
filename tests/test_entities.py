@@ -144,7 +144,8 @@ def test_unknown_name_creates_a_row_and_is_reused(tmp_path):
     try:
         r = build_resolver(con)
         new_id = resolve(con, r, "Camille-Ève", commit=True)
-        assert con.execute("SELECT display_name FROM names WHERE id = ?", (new_id,)).fetchone()[0] == "Camille-Ève"
+        row = con.execute("SELECT display_name FROM names WHERE id = ?", (new_id,)).fetchone()
+        assert row[0] == "Camille-Ève"
         assert resolve(con, r, "camille-eve", commit=True) == new_id  # folded
     finally:
         con.close()
@@ -247,7 +248,8 @@ def test_a_dismissed_name_is_not_relabelled(tmp_path):
         con.execute("UPDATE names SET status = 'dismissed' WHERE id = ?", (nid,))
         con.commit()
         r = build_resolver(con)
-        assert apply_guesses(con, r, {"ca": Counter({"ça": 900})}, {"ca": Counter({"MISC": 900})}) == (0, 0)
+        spellings = {"ca": Counter({"ça": 900})}
+        assert apply_guesses(con, r, spellings, {"ca": Counter({"MISC": 900})}) == (0, 0)
     finally:
         con.close()
 
@@ -277,7 +279,8 @@ def test_rerun_replaces_model_rows_but_never_author_rows(tmp_path):
         con.commit()
         write_entry_names(con, _entry(), [2])
         con.commit()
-        assert dict(con.execute("SELECT name_id, source FROM entry_names")) == {1: "author", 2: "model"}
+        rows = dict(con.execute("SELECT name_id, source FROM entry_names"))
+        assert rows == {1: "author", 2: "model"}
     finally:
         con.close()
 

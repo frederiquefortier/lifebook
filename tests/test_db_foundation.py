@@ -12,8 +12,8 @@ import sqlite3
 
 import pytest
 
-from lifebook.db import SCHEMA_PATH, connect
-from lifebook.db import build_db, seed_config as seed_config_mod, seed_labels
+from lifebook.db import SCHEMA_PATH, build_db, connect, seed_labels
+from lifebook.db import seed_config as seed_config_mod
 
 
 def _fresh_db(path):
@@ -185,7 +185,9 @@ def test_entry_names_is_many_per_entry(tmp_path):
         assert con.execute("SELECT count(*) FROM entry_names WHERE entry_id = 1").fetchone()[0] == 3
 
         with pytest.raises(sqlite3.IntegrityError):
-            con.execute("INSERT INTO entry_names (entry_id, name_id, source) VALUES (1, 1, 'guess')")
+            con.execute(
+                "INSERT INTO entry_names (entry_id, name_id, source) VALUES (1, 1, 'guess')"
+            )
         con.rollback()
 
         # deleting the entry takes its links; the names themselves survive

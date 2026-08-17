@@ -88,7 +88,8 @@ def test_merge_stops_the_pass_renaming_the_survivor(tmp_path):
         keep = _name(con, "Milo", entries=(1,))
         merge(con, keep, [_name(con, "Milo ensemble", entries=(2,))])
         con.commit()
-        assert con.execute("SELECT name_source FROM names WHERE id = ?", (keep,)).fetchone()[0] == "author"
+        source = con.execute("SELECT name_source FROM names WHERE id = ?", (keep,)).fetchone()
+        assert source[0] == "author"
     finally:
         con.close()
 
@@ -216,7 +217,8 @@ def test_dismiss_drops_the_links_and_leaves_a_tombstone(tmp_path):
         assert dismiss(con, [junk]) == {"dismissed": 1, "links": 3}
         con.commit()
         assert con.execute("SELECT count(*) FROM entry_names").fetchone()[0] == 0
-        assert con.execute("SELECT status FROM names WHERE id = ?", (junk,)).fetchone()[0] == "dismissed"
+        status = con.execute("SELECT status FROM names WHERE id = ?", (junk,)).fetchone()
+        assert status[0] == "dismissed"
         assert resolve(con, build_resolver(con), "Ça", commit=True) is None
     finally:
         con.close()

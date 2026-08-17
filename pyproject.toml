@@ -10,7 +10,11 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "mypy>=1.18",
+    "pytest>=8",
+    "ruff>=0.14",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -22,6 +26,34 @@ packages = ["src/lifebook"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+# RUF001-003 flag characters that can be confused with ASCII. The prose here is French, so
+# accented letters and typographic quotes are the expected spelling, not a homoglyph attack.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+# The word lists here are read as lists of words, not as code. Written as a split string
+# they stay one scannable line per idea; as list literals they wrap into noise.
+"src/lifebook/nlp/entities.py" = ["SIM905"]
+# The patterns here interpolate the weekday and month alternations into regexes full of
+# {1,2} quantifiers. An f-string would need every one of those braces doubled, so % stays.
+"src/lifebook/ingest/dates.py" = ["UP031"]
+# Holds the .docx OOXML boilerplate verbatim. Those lines are one unbreakable attribute
+# each, and rewrapping them would change the bytes Word reads.
+"src/lifebook/demo/build.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/lifebook"]
+
+[[tool.mypy.overrides]]
+module = ["spacy.*", "docx.*", "ollama.*"]
+ignore_missing_imports = true
 
 [tool.uv.sources]
 fr-core-news-lg = { url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_lg-3.8.0/fr_core_news_lg-3.8.0-py3-none-any.whl" }
