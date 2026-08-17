@@ -4,6 +4,50 @@ Document architectural choices with context, alternatives considered, and trade-
 
 <!-- Newest first: a new ADR goes directly below this line. Template at the bottom. -->
 
+### ADR-028: Some entry types are kept but never tagged (2026-08-17)
+
+**Context:**
+- The Drive letters carry blocks that are not autobiography. `FFOTD` ("fun fact of the day")
+  ran at the top of most daily entries for two weeks in autumn 2022: copied trivia, sitting
+  inside otherwise ordinary journal days.
+- Folded into the day's entry, the trivia reached the classifier and pulled themes out of
+  it. `entry_types` already had a `fun_fact` row ("Fait curieux ou marquant noté pour
+  lui-même, hors forme de journal") that nothing had ever written to.
+- The first attempt simply dropped the trivia at ingest, which contradicts the rule that
+  nothing is discarded silently (`_holdout` exists so unplaceable prose is surfaced, never
+  deleted).
+
+**Decision:**
+- The fun fact becomes **its own entry** on the same date, typed `fun_fact`, alongside the
+  journal entry for whatever the day actually says. Both shapes in the source are handled:
+  a bare `FFOTD :` header with the fact on the next line, and the fact inline. The marker is
+  stripped so the stored content is the fact itself.
+- Unlike a recap header, it does not swallow the rest of the day. A day whose only content
+  was a fun fact yields no journal entry.
+- `classify` skips entry types listed in `UNTAGGED_TYPES` (`fun_fact` today). Themes and
+  emotions do not apply to trivia; tagging it invents a subject the entry never had.
+- Asked for explicitly by `--entry-id` or `--ids`, such an entry is still processed. An
+  explicit request is never second-guessed.
+
+**Alternatives Considered:**
+- Drop FFOTD at ingest -> smaller corpus and no type needed, but it deletes content the
+  author wrote down, and "kept, ownable, durable" is the whole point of the project.
+- Leave them inside the journal entries and let the classifier tag them -> no ingest work,
+  but the tags are wrong on ~17 entries and the author pays for it at review time.
+- Reuse the recap-block mechanism (`SECTION_HEADER`) -> already exists, but it swallows
+  everything until the next date, which would delete the real prose that follows the fact on
+  most of those days.
+
+**Consequences:**
+- The trivia is kept, findable and correctly typed, and it stops polluting the theme counts.
+- `fun_fact` entries keep `tags_classified_at` NULL forever, since the classifier genuinely
+  never processes them. Honest under [ADR-016](#adr-016), but any UI that reads NULL as
+  "needs work" must filter by type or it will show work that will never be done.
+- The rule generalises: `prompt` (question and answer) is the next candidate if it ever gets
+  populated, and the decision of what is taggable now lives in one named constant.
+
+---
+
 ### ADR-027: Culture shares the yearly-tops vocabulary (2026-08-11)
 
 **Context:**

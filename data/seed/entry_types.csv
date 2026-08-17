@@ -1,5 +1,5 @@
 slug,name,definition,status
 journal,Journal,"Entrée de journal datée, écrite au fil des jours.",active
-birthday,Bilan annuel,"Lettre-bilan d'une année de vie, écrite autour de l'anniversaire.",active
+birthday,Fête,"Bilan d'un âge, écrit autour de l'anniversaire.",active
 fun_fact,Fun Fact,"Fait curieux ou marquant noté pour lui-même, hors forme de journal.",active
 prompt,Prompt,"Question et sa réponse : le titre porte la question, le contenu la réponse.",active

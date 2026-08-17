@@ -19,8 +19,9 @@ from xml.sax.saxutils import escape
 from . import corpus
 
 DEMO_DIR = Path(__file__).resolve().parents[3] / "data" / "demo"
-DRIVE_DIR = DEMO_DIR / "drive"
-NOTION_DIR = DEMO_DIR / "notion"
+ASSETS = DEMO_DIR / "assets"
+DRIVE_DIR = ASSETS / "drive"
+NOTION_DIR = ASSETS / "notion"
 OVERRIDES_PATH = DEMO_DIR / "date_overrides.toml"
 
 NFD_FILENAMES = {"Lettre 10 - été.docx"}

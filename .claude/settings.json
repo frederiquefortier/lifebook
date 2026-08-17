@@ -1,0 +1,40 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(sed -n 's/.*\"file_path\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); case \"$f\" in *data*local*|*.db) printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"data/local holds the corpus and life.db. The data layer is written by the Python tooling, never by a hand edit, and the entries are never read into a transcript.\"}}';; esac",
+            "statusMessage": "Checking the data layer"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(sed -n 's/.*\"file_path\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); case \"$f\" in *src*lifebook*.py) printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Docstrings are selective here. No docstring on a private helper whose name and signature already say what it does. Public functions get one line of what, plus a why only when the reason is non-obvious. Keep the domain notes (format drift, the Notion cutover, NFC/NFD, the never-dropped invariant) and cut the rest.\"}}';; esac"
+          },
+          {
+            "type": "command",
+            "command": "f=$(sed -n 's/.*\"file_path\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); case \"$f\" in *schema.sql|*seed*.csv) printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"That edit leaves life.db behind the file. Re-seed with: uv run python -m lifebook.db.seed_labels --commit. A schema change needs uv run python -m lifebook.db.build_db --force, which drops every row, so check whether the change is additive before running it. Also update docs/01_building/database.md.\"}}';; esac"
+          },
+          {
+            "type": "command",
+            "command": "f=$(sed -n 's/.*\"file_path\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); case \"$f\" in *src*.py|*tests*.py) uv run pytest -q || exit 2;; esac",
+            "async": true,
+            "asyncRewake": true,
+            "rewakeSummary": "pytest failed",
+            "rewakeMessage": "The test suite failed after that edit:",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

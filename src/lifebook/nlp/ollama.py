@@ -23,14 +23,16 @@ def chat(
     user: str,
     *,
     model: str = MODEL,
-    fmt: str | None = None,
+    fmt: str | dict | None = None,
     num_ctx: int = 8192,
     temperature: float = 0.0,
+    timeout: float = 300.0,
 ) -> str:
     """Send one system+user turn to the local model and return the reply text.
 
-    Pass fmt="json" to make Ollama guarantee valid JSON back. Raises OllamaError if the
-    server is unreachable, so callers can stop cleanly and resume later.
+    Pass fmt="json" for valid JSON back, or a JSON Schema dict to also pin the shape and
+    the allowed values. Raises OllamaError if the server is unreachable or answers with
+    something unusable, so callers can stop cleanly and resume later.
     """
     payload = {
         "model": model,
@@ -52,12 +54,17 @@ def chat(
         headers={"Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(request) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             body = json.loads(response.read())
-    except urllib.error.URLError as exc:
+    except (urllib.error.URLError, TimeoutError) as exc:
+        # A hung server is the one failure resume cannot recover from: without a timeout
+        # urlopen blocks forever, so a full pass sits on one entry all night with no error.
         raise OllamaError(
-            f"Impossible de joindre Ollama sur {OLLAMA_URL}.\n"
+            f"Impossible de joindre Ollama sur {OLLAMA_URL} ({exc}).\n"
             f"Vérifie qu'il tourne (ollama serve) et que le modèle est présent "
             f"(ollama pull {model})."
         ) from exc
-    return body["message"]["content"]
+    try:
+        return body["message"]["content"]
+    except (KeyError, TypeError) as exc:
+        raise OllamaError(f"Réponse inattendue d'Ollama : {body!r}") from exc

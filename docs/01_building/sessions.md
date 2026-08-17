@@ -4,6 +4,77 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Newest first: a new session goes directly below this line. Template at the bottom. -->
 
+### 2026-08-17 - Six rounds on the theme classifier, and where prompt tuning stops paying
+
+**What We Worked On:**
+- Acted on an outside review of the two classifier prompts. Three of its five points were
+  already done (temperature 0, glosses sent with the slugs, the citation check), so the
+  work was the other two: a real JSON Schema instead of `format: "json"`, and enforcing the
+  citation check instead of only counting it.
+- Schema-constrained output: slug and intensity are now enums, so an off-list answer cannot
+  be generated. Off-list and defaulted-intensity counts both went to zero and stay in the
+  summary as bug signals.
+- Six graded rounds on the themes prompt and the label list. `parenting` 1 -> 0,
+  `direction` 13 -> 4, `creativity` unmoved at 11 after four separate attempts.
+- Ingestion: FFOTD (fun fact of the day) blocks were being folded into journal entries.
+  They now split off as `fun_fact` entries, which the tagging pass skips.
+- Added `--ids` to pin a comparison set, after a re-ingest renumbered every entry and broke
+  the baseline mid-experiment.
+
+**What Went Well:**
+- The measure-then-choose method held. v7's worked examples looked like the obvious next
+  move and made things worse, and the numbers said so before anything shipped. The default
+  is v6, not the newest.
+- Reading the author's graded notes for *mechanism* rather than as a list of errors. "It
+  tagged direction on going to buy a cooler" pointed straight at "grands projets" sitting
+  in the gloss, which is what made that fix a one-word deletion instead of another rewrite.
+- Splitting `inventée` from `bordure` on citation checks: `bordure` came in at 1-2 per run,
+  which retired the worry that strict matching was deleting real quotes.
+- Keeping every prompt version runnable meant reverting to v6 was a one-line change with
+  its own test, not a git archaeology exercise.
+
+**What Could We Do Better:**
+- Two changes were shipped that a prediction, not a measurement, said would work:
+  citation-first ordering (reproduced the exact v2 regression, 13) and worked examples
+  (anchored `leisure` 6 -> 11). Both were argued from a plausible mechanism. Neither
+  survived contact.
+- The first `creativity` fix stacked three negative clauses, in a session that had already
+  read a review warning that small models ignore negative constraints. The advice was in
+  hand and went unapplied.
+- Handing over a re-ingest command while telling the author the sample was stable. The two
+  were incompatible and it cost a wasted run plus a rebuilt baseline.
+- The rebuilt pinned set was wrong too: assembled from a *fresh* sample plus the graded
+  entries, so most of it was entries the author had never seen. Caught by the author asking
+  why entry 2 was not the 10-character one. Verifying five entries and calling the mapping
+  sound was the error; the exhaustive check took one command and would have caught it.
+
+**Friction Points:**
+- Entry ids are not stable across re-ingests, so hand grading keyed to them is invalidated.
+  Recovered 30 of 32 by matching on (date, length); the two misses were the FFOTD entries
+  whose lengths had changed, which was itself the fix working.
+- `--sample` re-derives its spread from the current table, so any ingest change reshuffles
+  it. `--ids` exists now for exactly this.
+- Report files are ordered by length under `--sample` (a side effect of stratified
+  bucketing) and by date under `--ids`, so the same set reads in a different order and
+  invites position-by-position comparison. Compare by id.
+- `qwen3:14b` is pulled and would answer whether 7B is the ceiling, but it needs ~12 GB and
+  died with an Ollama 500 at 8.1 GB free. The question is still open.
+- Piping a background run through `tail` buffers everything until it exits, so a 20-minute
+  job shows no progress. Redirect to a file instead.
+
+**Key Takeaways:**
+- A label a small model gets wrong *lexically* is fixable by deleting the offending word; a
+  label it gets wrong *conceptually* is not fixable by wording at all. `creativity` needs
+  "whose art is this", which is not in the text.
+- Over-tagging relocates rather than reduces. Constrain the vaguest label and its mass moves
+  to the next vaguest; the per-entry count stayed at 2.1-2.3 through every round.
+- Once the obvious errors are gone, tightening trades false positives for false negatives
+  about one for one. That is the signal to stop tuning and let the review app do its job.
+- Write definitions positively. Negative clauses were measured and ignored, and the round
+  that added them was the worst of the six.
+
+---
+
 ### 2026-08-17 - Auditing the docs, and finding the guardrails gone
 
 **What We Worked On:**

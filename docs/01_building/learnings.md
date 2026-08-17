@@ -4,6 +4,62 @@ Document new concepts, techniques, and knowledge gained. Reference this file to 
 
 <!-- Newest first: a new entry goes directly below this line. Template at the bottom. -->
 
+### 2026-08-17 - A label a small model gets wrong lexically can be fixed; a label it gets wrong conceptually cannot
+
+**What Was New:**
+- Six rounds of tuning the theme classifier against a graded sample, with the label list
+  and the prompt as the two levers. Two labels were fixed outright and one resisted
+  everything, and the difference between them turned out to be predictable.
+- `parenting` fired on entries about the author's own parents. The cause was in the
+  neighbouring gloss: `family` read "dynamiques avec la **parenté**", and *Parentalité* is
+  the nearest label to that word. Removing it took the label from 1 to 0.
+- `direction` was picked on trip planning and on going out to buy a cooler. Its gloss read
+  "ambitions, **grands projets**, bifurcations", and a camping trip is a project. Removing
+  the word took it from 13 to 4, and naming *préparatifs* in `travel` gave the content
+  somewhere to go.
+- `creativity` was picked for watching a series, visiting a museum, baking bread, and for
+  writing an entry poetically. Four attempts moved it 8 -> 14 -> 12 -> 11 -> 11.
+
+**Key Points:**
+
+| Intervention on `creativity` | Count (of ~31) |
+|---|---|
+| baseline | 8 |
+| exclusion clauses ("Pas le fait de regarder...") | 14 |
+| positive rewrite with verbs | 12 |
+| narrowed to art-form nouns, museums added to `leisure` | 11 |
+| worked examples showing the boundary (v7) | 11 |
+
+- The two labels that were fixable failed **lexically**: a specific word in a gloss pulled
+  the model to the wrong label, and deleting the word fixed it. `creativity` fails
+  **conceptually**: it needs "whose art is this, mine or someone else's", which is not a
+  property of the text. A museum, a series and a recipe sit next to "art" however the
+  definition is worded, so rewording cannot reach it.
+- Negative clauses were ignored outright. "Ne s'applique pas...", "Pas le fait de..." moved
+  nothing, and the round that added them was the worst of the six. Every definition is now
+  positive-only, with a test enforcing it.
+- **Over-tagging relocates rather than reduces.** Themes per entry held at 2.1-2.3 across
+  every round while individual labels moved underneath: constraining `direction` sent the
+  mass to `creativity`, and constraining that sent it on to `identity`. One entry of 304
+  characters was tagged `direction`, then `creativity`, then `creativity` again. The model
+  is not choosing wrongly so much as declining to choose nothing.
+- Worked examples anchor the labels they demonstrate. Two of seven examples answered
+  `leisure`; `leisure` went 6 -> 11 and took `family`, `friendship`, `work` and `home` off
+  entries that had them right, including putting a theme on a 76-character entry the
+  previous version had correctly left empty. The default stayed at v6, not the newest.
+- Tightening trades false positives for false negatives at roughly one for one once the
+  obvious errors are gone. `direction` at 4 is below its old baseline of 8, and one entry
+  that genuinely was about life direction lost the label to get there.
+
+**Sources:**
+- `src/lifebook/nlp/classify.py`, the `PROMPTS` table and the `DEFAULT_PROMPTS` comment.
+- `data/seed/themes.csv`, and the graded review files in `data/local/` written by `--out`.
+
+**Applied In:**
+- The theme definitions, the v5/v6/v7 prompts, and `--ids` for a stable comparison set.
+
+---
+
 ### 2026-08-07 - Making a classifier cite its evidence helps one dimension and hurts the other
 
 **What Was New:**

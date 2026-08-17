@@ -2,21 +2,21 @@ slug,name,definition,status
 identity,Identité,"Parcours personnel, évolution de soi et rapport à soi.",active
 meaning,Sens,"Recherche de sens, valeurs et questionnements existentiels.",active
 spirituality,Spiritualité,"Foi, religion, pratiques rituelles et rapport au sacré.",active
-family,Famille,"Origines, parents, fratrie et dynamiques avec la parenté.",active
-parenting,Parentalité,"Élever ses enfants et la relation avec eux.",active
+family,Famille,"Origines, parents, fratrie et dynamiques familiales.",active
+parenting,Parentalité,"Élever ses propres enfants : s'en occuper, les éduquer, la relation avec eux.",active
 love,Amour,"Relations amoureuses, attachement et vie de couple.",active
 sexuality,Sexualité,"Désir, vie sexuelle et rapport à sa sexualité.",active
 friendship,Amitié,"Relations amicales et liens sociaux proches.",active
 society,Société,"Vie civique, politique et culturelle, appartenance collective et regard sur le monde et les idées.",active
 work,Travail,"Emploi, carrière, environnement professionnel et projets liés au travail.",active
-direction,Direction de vie,"Le cap qu'on donne à sa vie : ambitions, grands projets, bifurcations. Pas les décisions ordinaires d'une journée.",active
+direction,Direction de vie,"Le cap d'une vie sur plusieurs années : ce qu'on veut devenir, les tournants qui engagent l'avenir, les grandes bifurcations.",active
 learning,Apprentissage,"Apprendre : cours, études, formation, et le travail d'acquérir ou d'entretenir une compétence. À l'école comme en dehors.",active
-creativity,Créativité,"Pratique artistique, idées et expression créative.",active
-leisure,Loisirs,"Jeux, sport, divertissement et temps libre.",active
-health,Santé,"Santé physique ou mentale, énergie et bien-être général.",active
+creativity,Créativité,"Pratiquer un art soi-même : écriture, dessin, peinture, musique, photographie, vidéo, scène.",active
+leisure,Loisirs,"Se divertir : jeux et jeux vidéo, séries, films, lectures, sport, sorties, musées et expositions, spectacles.",active
+health,Santé,"Santé physique ou mentale : énergie, sommeil, maladie, soins et suivi (médecin, thérapie, psychologue), bien-être général.",active
 body,Corps,"Rapport au corps, sensations physiques et image corporelle.",active
 habits,Habitudes,"Routines, discipline et comportements répétés au quotidien.",active
 finance,Finances,"Argent, budget, revenus et sécurité matérielle.",active
-travel,Voyage,"Voyages, déplacements et découvertes de lieux.",active
+travel,Voyage,"Voyages et séjours : préparatifs et logistique du départ, déplacements, camping, découvertes de lieux.",active
 home,Chez-soi,"Logement, espace personnel, déménagement et rapport au lieu de vie.",active
 grief,Deuil,"Perte, manque et deuil, après une mort ou une fin marquante.",active

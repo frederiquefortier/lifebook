@@ -47,6 +47,16 @@ OVERRIDES_PATH = LOCAL_DIR / "date_overrides.toml"  # gitignored (private dates)
 _SPECIAL = re.compile(
     r"bingo|ab[ée]c[ée]daire|throwback|bucketlist|po[ée]sie|birthday list", re.IGNORECASE
 )
+
+# 'FFOTD' (fun fact of the day) is trivia the author copied at the top of daily entries for
+# a couple of weeks in autumn 2022. It is not journal prose, so it becomes its own
+# `fun_fact` entry on the same date rather than being folded into the day: kept, because
+# nothing here is ever dropped, but separable so the tagging pass can leave it alone.
+# Two shapes in the source: a bare 'FFOTD :' header with the fact in the next paragraph, or
+# the fact inline on the same line. Unlike a recap header, neither swallows the rest of the
+# day (see SECTION_HEADER); whatever the day actually says afterwards stays the journal entry.
+_FFOTD_HEADER = re.compile(r"^\s*FFOTD\s*[:\-–]?\s*$", re.IGNORECASE)
+_FFOTD_INLINE = re.compile(r"^\s*FFOTD\s*[:\-–]?\s*", re.IGNORECASE)
 # Whole-number label = the yearly fête / year-in-review. The trailing separator drifts
 # across years ('Lettre 2..docx' -> '2.', 'Lettre 6_.docx' -> '6_'), so allow a dot,
 # an underscore, or nothing after the number.
@@ -96,13 +106,22 @@ def _scan(paras: list[str]) -> Iterator[Event]:
     header until the next date) are swallowed.
     """
     skipping = False
+    fact_next = False
     for text in paras:
         if not text:
             continue
         span = header_span(text)
         if span:
             skipping = False
+            fact_next = False
             yield "date", span
+        elif fact_next:  # the fun fact itself, on the line after its bare header
+            fact_next = False
+            yield "fact", text
+        elif _FFOTD_HEADER.match(text):
+            fact_next = True
+        elif _FFOTD_INLINE.match(text):
+            yield "fact", _FFOTD_INLINE.sub("", text, count=1).strip()
         elif ENTRY_NUMBER.match(text):
             continue
         elif SECTION_HEADER.match(text):
@@ -141,20 +160,29 @@ def _split_by_leading_dates(
     preamble: list[str] = []
     current: tuple[str, str | None] | None = None
     buffer: list[str] = []
+    facts: list[str] = []
 
     def flush() -> None:
-        if current and buffer:
-            content = "\n\n".join(buffer).strip()
-            if content:
-                date, end = current
-                result.append(Entry(date, "day", "journal", None, content, source, end))
+        if not current:
+            return
+        date, end = current
+        content = "\n\n".join(buffer).strip()
+        if content:
+            result.append(Entry(date, "day", "journal", None, content, source, end))
+        # The day's fun fact rides alongside its journal entry, or stands alone on a day
+        # that held nothing else.
+        fact = "\n\n".join(facts).strip()
+        if fact:
+            result.append(Entry(date, "day", "fun_fact", None, fact, source, end))
 
     for kind, val in events:
         if kind == "date":
             flush()
-            current, buffer = val, []
+            current, buffer, facts = val, [], []
         elif kind == "text":
             (buffer if current is not None else preamble).append(val)
+        elif kind == "fact" and current is not None:
+            facts.append(val)
     flush()
     return result, preamble
 

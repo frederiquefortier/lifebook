@@ -137,6 +137,11 @@ what the importer implements ([ADR-013](decisions.md)).
   reliable key.
 - **Prose first, structured content later.** Books, alphabets, bingos and yearly tops are
   skipped by this pass and typed in the app, so the importer only ever writes `entries`.
+- **A fun fact is its own entry, not part of the day.** For two weeks in autumn 2022 the
+  daily entries open with a copied `FFOTD` ("fun fact of the day"), either as a bare header
+  with the fact beneath or inline on one line. It splits off as a `fun_fact` entry on the
+  same date and the day keeps whatever it actually says; the tagging pass then skips it
+  ([ADR-028](decisions.md)). Unlike a recap header it does not swallow the rest of the day.
 - **Drive is the spine and Notion barely overlaps it.** Notion per-entry metadata was near
   empty (emotions 0 of 87, tags 6%) and is dropped; only the Notion-only tail from
   2025-11-01 keeps its entries, where the Drive in-body dates have already stopped. Byte-twin

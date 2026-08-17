@@ -92,6 +92,51 @@ def test_monthly_journal_splits_per_date_and_drops_noise():
     assert stats["section_blocks_deferred"] == 1
 
 
+def test_ffotd_becomes_its_own_entry_and_leaves_the_day_intact():
+    # Autumn 2022: the author opened daily entries with a copied fun fact. It is split off
+    # as a fun_fact entry, and unlike a recap header it must not swallow the rest of the day.
+    paras = [
+        "1 octobre 2022",
+        "FFOTD :",
+        "Le miel ne se périme jamais.",
+        "Vraie journée, écrite à la main.",
+        "2 octobre 2022",
+        "FFOTD : les pieuvres ont trois cœurs.",
+        "Deuxième vraie journée.",
+    ]
+    entries, _ = prose._split_file(paras, "5.0.3 - octobre", "f.docx", Counter())
+    assert [(e.date, e.entry_type, e.content) for e in entries] == [
+        ("2022-10-01", "journal", "Vraie journée, écrite à la main."),
+        ("2022-10-01", "fun_fact", "Le miel ne se périme jamais."),
+        ("2022-10-02", "journal", "Deuxième vraie journée."),
+        ("2022-10-02", "fun_fact", "les pieuvres ont trois cœurs."),  # marker stripped
+    ]
+
+
+def test_a_day_holding_only_a_fun_fact_yields_no_journal_entry():
+    paras = [
+        "3 octobre 2022",
+        "FFOTD : un groupe de flamants roses s'appelle une flamboyance.",
+        "4 octobre 2022",
+        "Une vraie entrée.",
+    ]
+    entries, _ = prose._split_file(paras, "5.0.3 - octobre", "f.docx", Counter())
+    assert [(e.date, e.entry_type) for e in entries] == [
+        ("2022-10-03", "fun_fact"),
+        ("2022-10-04", "journal"),
+    ]
+
+
+def test_prose_merely_mentioning_a_fun_fact_is_not_dropped():
+    # Only a paragraph that opens with the marker goes; the word elsewhere is ordinary prose.
+    paras = [
+        "5 octobre 2022",
+        "Maya m'a sorti son FFOTD du jour et on a ri.",
+    ]
+    entries, _ = prose._split_file(paras, "5.0.3 - octobre", "f.docx", Counter())
+    assert entries[0].content == "Maya m'a sorti son FFOTD du jour et on a ri."
+
+
 def test_prose_mentioning_recap_words_is_not_dropped():
     # A daily passage that merely mentions 'du mois' / 'de l'année' must survive:
     # only true standalone recap headers are deferred.
@@ -233,6 +278,30 @@ def test_load_is_idempotent_and_spares_app_rows(tmp_path):
 
     assert con.execute("SELECT count(*) FROM entries WHERE source IS NOT NULL").fetchone()[0] == 1
     assert con.execute("SELECT count(*) FROM entries WHERE source IS NULL").fetchone()[0] == 1
+    con.close()
+
+
+def test_the_tagging_pass_skips_fun_facts_but_still_honours_an_explicit_id(tmp_path):
+    # A fun fact is kept as an entry and left untagged: themes and emotions would invent a
+    # subject it never had. Asking for it by id is an explicit request and still works.
+    from lifebook.nlp.classify import select_entries
+
+    con = _seeded_db(tmp_path / "t.db")
+    prose.load(con, [
+        prose.Entry("2022-10-01", "day", "journal", None, "vraie journée", "f.docx"),
+        prose.Entry("2022-10-01", "day", "fun_fact", None, "le miel ne périme pas", "f.docx"),
+    ])
+    con.commit()
+
+    picked = select_entries(con, None, None, False)
+    assert [e["type"] for e in picked] == ["journal"]
+
+    fact_id = con.execute("SELECT id FROM entries WHERE content LIKE 'le miel%'").fetchone()[0]
+    assert [e["id"] for e in select_entries(con, fact_id, None, False)] == [fact_id]
+
+    # A pinned set is an explicit request too, and it is exactly the set asked for.
+    both = sorted(r[0] for r in con.execute("SELECT id FROM entries"))
+    assert sorted(e["id"] for e in select_entries(con, None, None, False, both)) == both
     con.close()
 
 

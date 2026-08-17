@@ -4,6 +4,69 @@ Track future enhancements and feature ideas. Review this file during planning se
 
 <!-- Newest first: a new idea goes directly below this line. Template at the bottom. -->
 
+### 2026-08-17 - Commentary: notes written on reread
+
+**Description:**
+- A place to write a note on an entry at reread time, without touching the entry. "I was
+  wrong about this", "this is where it started", "I had forgotten her name entirely." The
+  prose stays what was written then; the note is what the author thinks now.
+- Each note carries its own date, so an entry from 2018 can hold a note from 2026 and
+  another from 2031, and they read as a stack in chronological order.
+- Open at the outset: whether a note attaches to the whole entry, to a span of it, or both.
+
+**Motivation:**
+- The archive has one voice and one clock right now: the author at the moment of writing.
+  Rereading is the other half of keeping a journal, and today it leaves no trace at all.
+  Editing the entry to add hindsight would destroy the only thing the entry is good for.
+- It is what the two-clocks principle asks for
+  ([vision](../00_briefing/inspirations/vision.md#principles)) at entry level: calendar time
+  says when it happened, the note says when it was reread and understood differently.
+- It gives the book a second register. A page can carry the entry as written and a marginal
+  note dated years later, which is a real editorial device and not a data problem.
+- `entry_highlights` deliberately shipped with no `note` column ([ADR-022](../01_building/decisions.md)),
+  on the grounds that a taxonomy of highlights would be invented before a book exists. That
+  reasoning was about *classifying* highlights. Wanting to say something about a passage is a
+  different need and this is where it goes.
+
+**Potential Approach:**
+- A table of its own, one row per note: entry, text, the date it was written, timestamps.
+  Never derived, never model-written, so no `source` column, same reasoning as
+  `entry_highlights`.
+- The dated part is the design decision. `written_on` has to be a real column and not
+  `created_at` doing double duty, because a note may be backdated ("this is what I thought
+  when I reread the 2015 volume") and because `created_at` is bookkeeping the author never
+  sees.
+- If a note can attach to a span, the anchoring problem is already solved:
+  [ADR-022](../01_building/decisions.md) settled it for highlights, text as truth and offsets
+  as a convenience that re-anchors or admits it is lost. The cheap version is a nullable
+  `entry_highlight_id` on the note, so a note is either on the entry or on a highlight the
+  author already marked, and no second anchoring scheme enters the schema.
+- The renderer needs to know what to do with notes in a printed volume: marginal, footnote,
+  a block after the entry, or excluded. That is a design question, not a schema one, and it
+  can wait.
+
+**Priority:**
+- [ ] High - Critical improvement
+- [x] Medium - Nice to have
+- [ ] Low - Future consideration
+
+**Dependencies:**
+- The curation app ([ADR-006](../01_building/decisions.md)), since rereading is the gesture
+  and there is nowhere else to make it.
+- Sits next to [assigning a name to a selection](#2026-08-06---assign-a-name-to-a-selection-not-just-to-the-entry):
+  both put something on a passage rather than on an entry, and they should not each invent
+  their own anchoring.
+- Still pre-cutover ([ADR-010](../01_building/decisions.md)), so the table is a plain
+  `schema.sql` edit today and a migration after the first app-created data.
+
+**Status:**
+- [x] Proposed
+- [ ] In Progress
+- [ ] Completed
+- [ ] Deferred
+
+---
+
 ### 2026-08-06 - Assign a name to a selection, not just to the entry
 
 > **The open question below has a precedent (2026-08-11).**
@@ -391,6 +454,28 @@ output to count against. Making the model quote the passage behind each label cu
 from 4.2 to 3.2 per entry and pushed the vaguest theme the wrong way, so the shipped default
 applies the rule to emotions only and the theme fix went into the label definitions instead
 ([the numbers](../01_building/learnings.md)).
+
+**Reopened and closed again (2026-08-17):** an outside review of the prompts reopened the
+tuning. Shipped from it: Ollama JSON Schema output, so the slug and intensity enums make an
+off-list or unreadable answer impossible (both counters now read zero and stay as bug
+signals); the citation check enforced rather than counted, splitting a hallucinated quote
+(`inventée`) from a mis-cut real one (`bordure`); per-slug, intensity and rejection counters
+on stdout; rejected labels written next to their entry in the review file; a request timeout
+so a hung server cannot eat a night; and `--ids` to pin a comparison set.
+
+Six graded rounds on themes. `parenting` 1 -> 0 and `direction` 13 -> 4, both by deleting a
+word from a gloss that was recruiting the wrong label. `creativity` did not move (11 of 30)
+across four attempts, because the distinction it needs is not in the text. Emotions settled
+at 2.7 per entry, down from 4.2, with intensities spread 41/36/8 across
+`légère`/`modérée`/`forte`, so the three-point scale carries information and stays.
+
+**What remains: the full `--commit` pass** (~13 h over 1148 taggable entries). The residual
+theme errors are judgement calls the review app is built to fix in one click, and tightening
+further now trades a false positive for a false negative
+([why](../01_building/learnings.md)). Two open threads, neither blocking: whether
+`qwen3:14b` clears `creativity` (untested, needs ~12 GB free), and using curated
+`person_relationships` to derive relational themes such as `family` deterministically once
+names are reviewed, which would fix systematic misses no prompt has reached.
 
 **Priority:**
 - [x] High - Critical improvement

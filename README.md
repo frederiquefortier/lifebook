@@ -28,7 +28,7 @@ Lifebook runs as a one-way pipeline around a single database.
 
 The data only moves forward. A typeset file is never read back into the database, so any volume can be rebuilt years later by re-running the pipeline against the same data.
 
-Where it stands: the schema and the ingestion pass are built and running, with 1151 entries loaded spanning septembre 2018 to juin 2026. That is 402,811 words, about four novels' worth, and the corpus grows every week. The entity pass has run over all of them and found 2866 named things awaiting triage: 724 people, 625 places, 231 cultural references, and 1286 the model could not type. The theme and emotion classifier is written and tuned against graded samples but has not yet made its full pass. The curation app has a full design spec and no code yet; the export step is after it.
+Where it stands: the schema and the ingestion pass are built and running, with 1164 entries loaded spanning septembre 2018 to juin 2026, about four novels' worth of words, and the corpus grows every week. 1148 of those are taggable; the rest are copied trivia, kept but deliberately never classified ([ADR-028](docs/01_building/decisions.md)). The entity pass has found 2866 named things awaiting triage: 724 people, 625 places, 231 cultural references, and 1286 the model could not type. The theme and emotion classifier is written and tuned against graded samples but has not yet made its full pass. The curation app has a full design spec and no code yet; the export step is after it.
 
 ## Problem
 
@@ -103,7 +103,7 @@ Every push runs the same three checks GitHub does: `uv run ruff check .`, `uv ru
 
 - **Eight years of files that drift.** The backlog was written by hand over years, so filenames, numbering, and date headers all changed shape mid-corpus. Letters are classified by how many date headers they hold rather than by their filename, and the numbering is treated as filing rather than data.
 - **Text that cannot be placed in time.** Some letters carry no usable date and no amount of parsing will fix them. They are held out to a report and resolved by hand in a small override file, because guessing a date silently corrupts an archive meant to last.
-- **Aggregating a decade of fuzzy, first-person text.** Free-form extraction gives labels that can't be compared across years (`career anxiety` one year, `professional stress` the next), so entries are classified against closed, versioned lists instead. Tuning that classifier had to be measured per dimension: forcing the model to quote the passage behind each label cut emotions from 4.2 to 3.2 per entry, and pushed the vaguest theme the wrong way. Themes were fixed by sharpening their definitions rather than the prompt ([the numbers](docs/01_building/learnings.md)).
+- **Aggregating a decade of fuzzy, first-person text.** Free-form extraction gives labels that can't be compared across years (`career anxiety` one year, `professional stress` the next), so entries are classified against closed, versioned lists instead. Tuning that classifier had to be measured per dimension: forcing the model to quote the passage behind each label cut emotions from 4.2 to 3.2 per entry, and pushed the vaguest theme the wrong way. Later rounds separated the labels a 7B model gets wrong lexically, fixable by deleting one word from a neighbouring definition, from the ones it gets wrong conceptually, which nothing reachable from a prompt fixes ([the numbers](docs/01_building/learnings.md)).
 - **Privacy under analysis.** The content is intimate, so the model that reads entries runs locally: Qwen 2.5 7B on Ollama, CPU-only on a laptop with no discrete GPU. Cloud models help build the pipeline but never see the text.
 - **A schema that has to last a lifetime.** It stays easy to edit now and switches to additive, numbered migrations the moment it holds irreplaceable data.
 
@@ -123,7 +123,7 @@ Full context, alternatives, and trade-offs live in the [architectural decision r
 
 Tracked in [improvements.md](docs/03_planning/improvements.md).
 
-- **Run the classifier over the full corpus**, then work the review queues. The entity pass has already filled the name queue; triaging it is what turns 1151 imported entries into an analyzable archive.
+- **Run the classifier over the full corpus**, then work the review queues. The entity pass has already filled the name queue; triaging it is what turns 1164 imported entries into an analyzable archive.
 - **Curation app.** The React/TipTap and FastAPI capture-and-review tool. Its screens, and the reasoning behind each, are specified in [docs/00_briefing/designs](docs/00_briefing/designs); none of it is built.
 - **Structured artifacts.** Bucketlist, bingo, yearly tops, and abécédaires have schemas but no interface yet ([ADR-019](docs/01_building/decisions.md)).
 - **Automated layout and a web renderer.** Generate InDesign-ready exports from Python, and possibly a web edition from the same database.
@@ -132,7 +132,7 @@ Tracked in [improvements.md](docs/03_planning/improvements.md).
 ## Lessons Learned
 
 - The dangerous bugs were the quiet ones. Three separate ingestion defects deleted prose without raising anything: a regex that swallowed paragraphs containing a common French phrase, a split that dropped everything before the first date header, and a parser that returned zero pages on a blank line. Tests that assert nothing was lost caught what tests asserting correct output could not.
-- A label system lives or dies on where the boundaries are drawn, not on the code. Most of the design work went into deciding what a theme actually is, a subject rather than a mood, so each fact has exactly one home. When the classifier over-tagged, the fix that worked was rewriting two definitions, not rewriting the prompt.
+- A label system lives or dies on where the boundaries are drawn, not on the code. Most of the design work went into deciding what a theme actually is, a subject rather than a mood, so each fact has exactly one home. When the classifier over-tagged, the fixes that worked deleted one misleading word from a definition; the rewrites that argued with the model achieved nothing, and over-tagging simply relocated to the next vaguest label rather than going away.
 - Machine output needs provenance from the first row written. Adding a `source` column early costs one column; retrofitting it means never knowing which of a decade of tags a human actually agreed with.
 - SQLite hides sharp edges that only bite later: foreign keys are off per connection until enabled, there is no native date type, and `updated_at` needs a trigger. A single connection helper is the cleanest place to absorb that.
 - Choosing durable formats up front (one open file, CSV seed lists, ISO-8601 dates) is cheap now and pays off decades later, which is exactly when it can't be retrofitted.

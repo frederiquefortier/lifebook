@@ -4,6 +4,45 @@ Track bugs with dates, solutions, and prevention notes. Search this file before 
 
 <!-- Newest first: a new bug goes directly below this line. Template at the bottom. -->
 
+### 2026-08-17 - Re-ingest silently destroys hand review
+- **Issue**: `prose --commit` re-created every imported entry with a new id, which would
+  take all hand curation with it. Found while re-running the ingest mid-tuning: entry ids
+  jumped into the 2000s and the graded sample no longer matched the review files.
+- **Root Cause**: `load()` runs `DELETE FROM entries WHERE source IS NOT NULL` before
+  inserting. `entry_themes`, `entry_emotions` and `entry_names` are `ON DELETE CASCADE`,
+  and `tags_reviewed_at` lives on the entry row, so author-created tags and every review
+  stamp go with the delete. SQLite's `AUTOINCREMENT` never reuses ids, so nothing keyed to
+  an entry id survives either. The docstring covers model tags ("re-running the extractor
+  regenerates them"), which is true, and says nothing about author tags, which is the half
+  that cannot be regenerated.
+- **Solution**: None yet, and none needed today: `entry_themes` is empty and no review has
+  happened. Recorded here because the cost is zero now and total later. Wants either a
+  stable natural key (source + date + content hash) so re-ingest matches rows instead of
+  replacing them, or a refusal to run when any `tags_reviewed_at` is set.
+- **Prevention**: An idempotent importer is only idempotent about what it owns. Before
+  trusting "safe to re-run", check what cascades from its deletes, and whether any of it is
+  hand work. This is the same moment [ADR-010](../01_building/decisions.md) freezes the
+  schema on: the first hand curation is when re-ingest stops being free.
+
+### 2026-08-17 - Two theme definitions pointed at each other
+- **Issue**: `parenting` (Parentalité) was tagged on an entry about the author's own
+  parents, where the right theme was `family`. Separately, `direction` was tagged on trip
+  planning and on an errand to buy camping gear.
+- **Root Cause**: The glosses contained the hooks. `family` read "Origines, parents,
+  fratrie et dynamiques avec la **parenté**", and *parenté* is the strongest surface cue
+  for *Parentalité*, so the correct label's own definition recruited the wrong one.
+  `direction` read "ambitions, **grands projets**, bifurcations", and a trip is a project.
+  A 7B model matching text against glosses is doing lexical similarity, so a word in the
+  wrong gloss outweighs the sentence explaining what the label means.
+- **Solution**: Removed both hooks. `family` now reads "dynamiques familiales" and
+  `direction` sets its scale positively ("Le cap d'une vie sur plusieurs années"). Added
+  *préparatifs* and *camping* to `travel` so trip content has a home. `parenting` fell from
+  1 to 0 and `direction` from 13 to 4 on the same 30-entry sample.
+- **Prevention**: When a label misfires, read the *neighbouring* definitions before
+  rewriting the one that fired. The bug is often a word in the label you wanted, not a
+  weakness in the label you got. Negative clauses ("ne s'applique pas...") do not work as a
+  patch here: they were measured and ignored.
+
 ### 2026-08-06 - Span trimming cut hyphenated names in half
 - **Issue**: `Anna-Lou` was filed as `Anna-` in 18 entries, splitting her across two rows
   (86 mentions under the real name, 18 under the stump). `Camille-Soleil` and `Camille-Ève` were
