@@ -5,9 +5,9 @@ purpose: themes are selective (the subjects the entry is about), emotions are in
 (every emotion the text carries, with a coarse intensity). The two jobs pull in opposite
 directions, so keeping them apart stops one temperament from bleeding into the other.
 
-Both calls pick only from the closed vocabulary in life.db. By default the vocabulary is
-enforced by a JSON Schema sent to Ollama, so an off-list slug or an unreadable intensity
-cannot be generated at all; the off-list counter stays as a check that the constraint held.
+Both calls pick only from the closed vocabulary in life.db, enforced by a JSON Schema sent
+to Ollama: the slug and intensity are enums, so an off-list or unreadable answer cannot be
+generated at all. The off-list counter stays as a check that the constraint held.
 Each label must also quote the passage it rests on, and a quote that is not in the entry
 takes the label down with it. Every written row is source='model', safe to replace on a
 re-run. Resumable: an entry is done once tags_classified_at is stamped, even when it found
@@ -84,201 +84,17 @@ def _format_labels(labels: list[dict]) -> str:
     return "\n".join(f"- {x['slug']} ({x['name']}) : {x['definition']}" for x in labels)
 
 
-def theme_system(themes: list[dict]) -> str:
-    """System prompt for the themes call. Selective: only central subjects."""
-    return (
-        "Tu es un outil de classification d'entrées de journal personnel en français. "
-        "Tu identifies les THÈMES d'une entrée : ce dont elle parle vraiment.\n\n"
-        "Règles :\n"
-        "- Choisis UNIQUEMENT des 'slug' exacts de la liste ci-dessous ; n'invente rien.\n"
-        "- Un thème est le SUJET de l'entrée, pas une émotion ni une façon d'écrire.\n"
-        "- Reste sélectif : garde seulement les sujets centraux. N'ajoute pas un thème pour "
-        "un détail ou une réflexion de passage. En cas de doute, ne le mets pas.\n"
-        "- La liste peut être vide si aucun thème ne correspond vraiment.\n\n"
-        "THÈMES POSSIBLES :\n" + _format_labels(themes) + "\n\n"
-        'Réponds en JSON, exactement : {"themes": ["slug", ...]}'
-    )
-
-
-def emotion_system(emotions: list[dict]) -> str:
-    """System prompt for the emotions call. Inclusive, with a coarse intensity per emotion."""
-    return (
-        "Tu es un outil de classification d'entrées de journal personnel en français. "
-        "Tu identifies les ÉMOTIONS ressenties dans une entrée.\n\n"
-        "Règles :\n"
-        "- Choisis UNIQUEMENT des 'slug' exacts de la liste ci-dessous ; n'invente rien.\n"
-        "- Retiens toutes les émotions clairement présentes, y compris celles exprimées de "
-        "façon implicite par les souvenirs, les images, le ton ou le rythme, pas seulement "
-        "par un mot d'émotion explicite.\n"
-        "- Une émotion est un état ressenti, jamais un sujet ni une notion : le temps, un "
-        "lieu ou une personne ne sont pas des émotions.\n"
-        "- Pour chaque émotion, donne une intensité : \"légère\", \"modérée\" ou \"forte\".\n"
-        "- La liste peut être vide si aucune émotion ne se dégage vraiment.\n\n"
-        "ÉMOTIONS POSSIBLES :\n" + _format_labels(emotions) + "\n\n"
-        "Réponds en JSON, exactement : "
-        '{"emotions": [{"slug": "slug", "intensite": "légère|modérée|forte"}, ...]}'
-    )
-
-
-def theme_system_v2(themes: list[dict]) -> str:
-    """Themes prompt that makes the model cite the passage carrying each theme.
-
-    v1 let `direction` stand in whenever nothing else fit (11 entries in 31, on a restaurant
-    meal and a walk in the woods among them). A theme you have to quote for is one you
-    cannot pick by default.
-    """
-    return (
-        "Tu es un outil de classification d'entrées de journal personnel en français. "
-        "Tu identifies les THÈMES d'une entrée : ce dont elle parle vraiment.\n\n"
-        "Règles :\n"
-        "- Choisis UNIQUEMENT des 'slug' exacts de la liste ci-dessous ; n'invente rien.\n"
-        "- Un thème est le SUJET de l'entrée, pas une émotion ni une façon d'écrire.\n"
-        "- Pour CHAQUE thème, recopie mot pour mot un court extrait de l'entrée (5 à 15 mots) "
-        "qui le porte. L'extrait doit apparaître tel quel dans le texte.\n"
-        "- Si tu ne peux pas citer d'extrait, le thème ne s'applique pas : ne le mets pas.\n"
-        "- N'utilise JAMAIS un thème par défaut parce qu'aucun autre ne convient. Une entrée "
-        "peut ne parler d'aucun de ces thèmes ; dans ce cas réponds une liste vide.\n"
-        "- Un sujet nommé dans l'entrée compte, même s'il n'occupe qu'un paragraphe.\n\n"
-        "THÈMES POSSIBLES :\n" + _format_labels(themes) + "\n\n"
-        "Réponds en JSON, exactement : "
-        '{"themes": [{"slug": "slug", "citation": "extrait exact"}, ...]}'
-    )
-
-
-def emotion_system_v2(emotions: list[dict]) -> str:
-    """Emotions prompt with the same evidence rule, aimed at the long tail.
-
-    v1 put 12 emotions on one rafting entry, including `boredom` and `powerlessness`.
-    Neither has a passage behind it, so requiring one should collapse the tail.
-    """
-    return (
-        "Tu es un outil de classification d'entrées de journal personnel en français. "
-        "Tu identifies les ÉMOTIONS ressenties dans une entrée.\n\n"
-        "Règles :\n"
-        "- Choisis UNIQUEMENT des 'slug' exacts de la liste ci-dessous ; n'invente rien.\n"
-        "- Pour CHAQUE émotion, recopie mot pour mot un court extrait de l'entrée (5 à 15 "
-        "mots) qui la porte. L'extrait doit apparaître tel quel dans le texte.\n"
-        "- Si tu ne peux pas citer d'extrait, l'émotion n'est pas là : ne la mets pas. "
-        "N'ajoute pas une émotion parce qu'elle ressemble à une autre déjà retenue.\n"
-        "- Une émotion peut être implicite (ton, images, rythme), mais il faut quand même "
-        "pouvoir montrer le passage qui la porte.\n"
-        "- Une émotion est un état ressenti, jamais un sujet ni une notion : le temps, un "
-        "lieu ou une personne ne sont pas des émotions.\n"
-        "- Pour chaque émotion, donne une intensité : \"légère\", \"modérée\" ou \"forte\".\n"
-        "- La liste peut être vide si aucune émotion ne se dégage vraiment.\n\n"
-        "ÉMOTIONS POSSIBLES :\n" + _format_labels(emotions) + "\n\n"
-        "Réponds en JSON, exactement : "
-        '{"emotions": [{"slug": "slug", "intensite": "légère|modérée|forte", '
-        '"citation": "extrait exact"}, ...]}'
-    )
-
-
-# The two calls are independent, so the versions mix freely, and the older ones stay runnable
-# because the recorded measurements were taken with them. v3 was what measurement chose at the
-# time: quote grounding cut emotions from 4.2 to 3.2 per entry and collapsed a 12-emotion
-# entry to 7 without losing its `excitement`, while the same rule on themes pushed `direction`
-# the wrong way (8 -> 13), so themes were fixed in the label definitions instead.
-#
-# v4 revisits that on themes, because the earlier failure had a mechanism: asked for a label
-# and a quote together, the model picks the label first and then goes looking for a sentence,
-# and for a vague theme it always finds one. Under a schema the properties are generated in
-# declared order, so putting `citation` first makes the passage come before the label. That
-# ordering is not a measured result yet; it is the reason to expect a different one.
-# Worked examples, on invented text. The first answers with nothing on purpose: an empty
-# list is the hardest behaviour to convey as a rule (ADR-012 forbids forcing a pick), and it
-# anchors no label. The second shows a single label on a boundary nobody would argue with.
-# A richer example would teach the opposite of "sélectif", and demonstrating a vague label
-# like `direction` would manufacture the very default-picking this is meant to stop.
+# Worked examples, on invented text. The first two answer with nothing: an empty list is
+# the hardest behaviour to convey as a rule (ADR-012 forbids forcing a pick) and it anchors
+# no label. The third shows a single label on a boundary nobody would argue with. A richer
+# example teaches the opposite of "sélectif", and demonstrating a vague label manufactures
+# the default-picking this is meant to stop.
 _EX_EMPTY = "J'ai sorti les poubelles, puis relu mes courriels avant de me coucher."
+_EX_ERRAND = "Passé au magasin chercher une lampe de poche et des piles pour le chalet."
 _EX_ONE = "Trois jours à Lisbonne avec Maya. On a marché jusqu'au fleuve chaque matin."
 
 
-def theme_system_v4(themes: list[dict]) -> str:
-    """Themes prompt with the citation before the slug, plus two worked examples."""
-    return (
-        "Tu es un outil de classification d'entrées de journal personnel en français. "
-        "Tu identifies les THÈMES d'une entrée : ce dont elle parle vraiment.\n\n"
-        "Règles :\n"
-        "- Choisis UNIQUEMENT des 'slug' exacts de la liste ci-dessous.\n"
-        "- Un thème est le SUJET de l'entrée, pas une émotion ni une façon d'écrire.\n"
-        "- Procède dans cet ordre : trouve d'abord un extrait de l'entrée (5 à 15 mots, "
-        "recopié mot pour mot), puis nomme le thème que cet extrait porte.\n"
-        "- Un thème valide a un extrait qui le nomme ou le désigne sans ambiguïté.\n"
-        "- Une entrée peut ne parler d'aucun de ces thèmes : réponds alors une liste vide.\n\n"
-        "THÈMES POSSIBLES :\n" + _format_labels(themes) + "\n\n"
-        "Exemples.\n"
-        f"Entrée : « {_EX_EMPTY} »\n"
-        'Réponse : {"themes": []}\n'
-        f"Entrée : « {_EX_ONE} »\n"
-        'Réponse : {"themes": [{"citation": "Trois jours à Lisbonne avec Maya", '
-        '"slug": "travel"}]}\n\n'
-        "Réponds en JSON, exactement : "
-        '{"themes": [{"citation": "extrait exact", "slug": "slug"}, ...]}'
-    )
-
-
-def emotion_system_v4(emotions: list[dict]) -> str:
-    """Emotions prompt with the citation before the slug, plus two worked examples."""
-    return (
-        "Tu es un outil de classification d'entrées de journal personnel en français. "
-        "Tu identifies les ÉMOTIONS ressenties dans une entrée.\n\n"
-        "Règles :\n"
-        "- Choisis UNIQUEMENT des 'slug' exacts de la liste ci-dessous.\n"
-        "- Procède dans cet ordre : trouve d'abord un extrait de l'entrée (5 à 15 mots, "
-        "recopié mot pour mot), puis nomme l'émotion que cet extrait porte.\n"
-        "- Une émotion peut être implicite (ton, images, rythme), à condition qu'un passage "
-        "précis la porte.\n"
-        "- Une émotion est un état ressenti : le temps, un lieu ou une personne n'en sont "
-        "pas.\n"
-        "- Donne pour chacune une intensité : \"légère\", \"modérée\" ou \"forte\".\n"
-        "- Une entrée peut ne dégager aucune émotion : réponds alors une liste vide.\n\n"
-        "ÉMOTIONS POSSIBLES :\n" + _format_labels(emotions) + "\n\n"
-        "Exemples.\n"
-        f"Entrée : « {_EX_EMPTY} »\n"
-        'Réponse : {"emotions": []}\n'
-        f"Entrée : « {_EX_ONE} »\n"
-        'Réponse : {"emotions": [{"citation": "On a marché jusqu\'au fleuve chaque matin", '
-        '"slug": "serenity", "intensite": "modérée"}]}\n\n'
-        "Réponds en JSON, exactement : "
-        '{"emotions": [{"citation": "extrait exact", "slug": "slug", '
-        '"intensite": "légère|modérée|forte"}, ...]}'
-    )
-
-
-def theme_system_v5(themes: list[dict]) -> str:
-    """Themes prompt with v4's framing and examples, and no citation asked for.
-
-    Measured twice now: requiring a quote for a theme pushes `direction` up rather than
-    down (8 -> 13 under v2, and 13 again under v4 even with the citation generated first).
-    Finding a sentence about plans is never the hard part, so the rule licenses the vague
-    label instead of restraining it. Emotions keep the rule, where it works.
-    """
-    return (
-        "Tu es un outil de classification d'entrées de journal personnel en français. "
-        "Tu identifies les THÈMES d'une entrée : ce dont elle parle vraiment.\n\n"
-        "Règles :\n"
-        "- Choisis UNIQUEMENT des 'slug' exacts de la liste ci-dessous.\n"
-        "- Un thème est le SUJET de l'entrée, pas une émotion ni une façon d'écrire.\n"
-        "- Un thème valide est un sujet central : l'entrée y revient, ou y consacre un "
-        "passage entier. Un sujet mentionné en passant n'est pas un thème.\n"
-        "- Fie-toi à la définition du thème, pas à la ressemblance de son nom avec un mot "
-        "de l'entrée.\n"
-        "- Une entrée peut ne parler d'aucun de ces thèmes : réponds alors une liste vide.\n\n"
-        "THÈMES POSSIBLES :\n" + _format_labels(themes) + "\n\n"
-        "Exemples.\n"
-        f"Entrée : « {_EX_EMPTY} »\n"
-        'Réponse : {"themes": []}\n'
-        f"Entrée : « {_EX_ONE} »\n"
-        'Réponse : {"themes": ["travel"]}\n\n'
-        'Réponds en JSON, exactement : {"themes": ["slug", ...]}'
-    )
-
-
-# An errand, the shape that kept collecting a vague theme: short, factual, about nothing.
-_EX_ERRAND = "Passé au magasin chercher une lampe de poche et des piles pour le chalet."
-
-
-def theme_system_v6(themes: list[dict]) -> str:
+def theme_system(themes: list[dict]) -> str:
     """Themes prompt that argues the empty answer positively, with two examples of it.
 
     Across v4 and v5 the count held at 2.2-2.3 themes per entry while individual labels
@@ -313,76 +129,34 @@ def theme_system_v6(themes: list[dict]) -> str:
     )
 
 
-# Worked examples, on invented text. Three rewrites of the `creativity` gloss moved nothing,
-# because the distinction it needs is not lexical: a museum, a series and a recipe all sit
-# next to "art" whatever the definition says. What the model was never shown is the boundary
-# itself, so each pair below answers one graded mistake. The last one keeps `creativity`
-# alive, so demonstrating the limits does not simply delete the label.
-_THEME_EXAMPLES = [
-    ("Sorti les poubelles, payé la facture d'électricité, rangé le garage à moitié.", []),
-    ("Passé au magasin chercher une lampe de poche et des piles pour le chalet.", []),
-    ("Essayé une nouvelle recette de pain aux bananes, sorti du four un peu trop cuit.", []),
-    ("On a fini la troisième saison de la série que Maya m'a conseillée.", ["leisure"]),
-    ("Après-midi au musée, une salle entière pour une peintre que je ne connaissais pas.",
-     ["leisure"]),
-    ("Trois jours à Lisbonne avec Maya. On a marché jusqu'au fleuve chaque matin.",
-     ["travel"]),
-    ("Écrit deux pages de mon roman avant le déjeuner, la scène du port tient enfin.",
-     ["creativity"]),
-]
-
-
-def _examples(pairs) -> str:
-    out = ["Exemples."]
-    for text, answer in pairs:
-        slugs = ", ".join(f'"{s}"' for s in answer)
-        out.append(f"Entrée : « {text} »")
-        out.append('Réponse : {"themes": [' + slugs + "]}")
-    return "\n".join(out)
-
-
-def theme_system_v7(themes: list[dict]) -> str:
-    """v6's rules with worked examples on the boundaries the model kept crossing."""
+def emotion_system(emotions: list[dict]) -> str:
+    """Emotions prompt with the citation before the slug, plus two worked examples."""
     return (
         "Tu es un outil de classification d'entrées de journal personnel en français. "
-        "Tu identifies les THÈMES d'une entrée : ce dont elle parle vraiment.\n\n"
+        "Tu identifies les ÉMOTIONS ressenties dans une entrée.\n\n"
         "Règles :\n"
         "- Choisis UNIQUEMENT des 'slug' exacts de la liste ci-dessous.\n"
-        "- Un thème est le SUJET de l'entrée : ce que l'entrée raconte, pas les mots "
-        "qu'elle emploie ni la manière dont elle est écrite.\n"
-        "- Un thème valide est central : l'entrée y revient, ou lui consacre un passage "
-        "entier. Une phrase isolée dans une longue entrée ne suffit pas.\n"
-        "- La liste vide est une bonne réponse, et c'est la bonne réponse la plus "
-        "fréquente pour une entrée courte ou factuelle : une course, un repas, une tâche, "
-        "une note de quelques lignes. Une journée ordinaire ne parle d'aucun thème.\n"
-        "- Fie-toi à la définition du thème, pas à la ressemblance de son nom avec un mot "
-        "de l'entrée.\n\n"
-        "THÈMES POSSIBLES :\n" + _format_labels(themes) + "\n\n"
-        + _examples(_THEME_EXAMPLES) + "\n\n"
-        'Réponds en JSON, exactement : {"themes": ["slug", ...]}'
+        "- Procède dans cet ordre : trouve d'abord un extrait de l'entrée (5 à 15 mots, "
+        "recopié mot pour mot), puis nomme l'émotion que cet extrait porte.\n"
+        "- Une émotion peut être implicite (ton, images, rythme), à condition qu'un passage "
+        "précis la porte.\n"
+        "- Une émotion est un état ressenti : le temps, un lieu ou une personne n'en sont "
+        "pas.\n"
+        "- Donne pour chacune une intensité : \"légère\", \"modérée\" ou \"forte\".\n"
+        "- Une entrée peut ne dégager aucune émotion : réponds alors une liste vide.\n\n"
+        "ÉMOTIONS POSSIBLES :\n" + _format_labels(emotions) + "\n\n"
+        "Exemples.\n"
+        f"Entrée : « {_EX_EMPTY} »\n"
+        'Réponse : {"emotions": []}\n'
+        f"Entrée : « {_EX_ONE} »\n"
+        'Réponse : {"emotions": [{"citation": "On a marché jusqu\'au fleuve chaque matin", '
+        '"slug": "serenity", "intensite": "modérée"}]}\n\n'
+        "Réponds en JSON, exactement : "
+        '{"emotions": [{"citation": "extrait exact", "slug": "slug", '
+        '"intensite": "légère|modérée|forte"}, ...]}'
     )
 
 
-PROMPTS = {
-    "v1": (theme_system, emotion_system),
-    "v2": (theme_system_v2, emotion_system_v2),
-    "v3": (theme_system, emotion_system_v2),
-    "v4": (theme_system_v4, emotion_system_v4),
-    "v5": (theme_system_v5, emotion_system_v4),
-    "v6": (theme_system_v6, emotion_system_v4),
-    "v7": (theme_system_v7, emotion_system_v4),
-}
-# v6, not the newest. v7's worked examples anchored the labels they demonstrated instead of
-# teaching the boundary: `leisure` went 6 -> 11 on a 30-entry set, taking `family`,
-# `friendship`, `work` and `home` off entries that had them right, and putting a theme on a
-# 76-character entry v6 had correctly left empty. `creativity`, the thing the examples were
-# aimed at, did not move at all. Four interventions have now missed it: an exclusion clause,
-# a positive rewrite, a narrowing to art forms, and demonstration.
-DEFAULT_PROMPTS = "v6"
-
-# Which builders ask the model to quote. Enforcement is derived from this rather than set
-# by hand, so a label is never dropped for missing a citation nobody requested.
-CITES = frozenset({theme_system_v2, emotion_system_v2, theme_system_v4, emotion_system_v4})
 
 
 # (slug, why it was flagged, the citation the model gave). Written to the review file so a
@@ -481,20 +255,6 @@ def grounding(raw, text: str) -> str:
     return "inventée"
 
 
-def build_resolver(labels: list[dict]) -> dict[str, str]:
-    """Map a folded token to its slug, accepting either the slug or the French name.
-
-    The model is asked for slugs but sometimes returns the French `name` ('nostalgie' for
-    `nostalgia`, 'habitudes' for `habits`) or a differently-cased slug. Both resolve to the
-    real slug; a token that matches neither is a genuine off-list invention.
-    """
-    resolver: dict[str, str] = {}
-    for label in labels:
-        resolver[fold(label["slug"])] = label["slug"]
-        resolver[fold(label["name"])] = label["slug"]
-    return resolver
-
-
 def _fit(content: str) -> tuple[str, bool]:
     # Returns (text, was_truncated).
     if len(content) <= ENTRY_CHAR_BUDGET:
@@ -503,14 +263,15 @@ def _fit(content: str) -> tuple[str, bool]:
 
 
 def classify_themes(
-    text: str, system: str, resolver: dict[str, str], model: str,
-    fmt: str | dict = "json", require_citation: bool = False
+    text: str, system: str, valid: set[str], model: str,
+    fmt: dict | None = None, require_citation: bool = False
 ) -> tuple[list[str], list[str], list[Note]]:
     """Return (known slugs, off-list tokens, notes) for the entry's themes.
 
-    A note records a label whose citation was not an exact match. With require_citation the
-    label is dropped; without it the label is kept and the note is only a measurement, which
-    is how the recorded v1/v2/v3 runs were counted.
+    A note records a label whose citation was not an exact match; with require_citation
+    the label is dropped rather than only counted. The schema constrains the slug to the
+    vocabulary, so off-list tokens should never appear: any that do mean the constraint
+    did not hold, which is a bug and not a model quirk.
     """
     reply = chat(system, text, model=model, fmt=fmt)
     picked = json.loads(reply).get("themes") or []
@@ -519,10 +280,9 @@ def classify_themes(
     notes: list[Note] = []
     seen: set[str] = set()
     for raw in picked:
-        token = _slug_of(raw)
-        slug = resolver.get(fold(token))
-        if slug is None:
-            unknown.append(token)
+        slug = _slug_of(raw)
+        if slug not in valid:
+            unknown.append(slug)
             continue
         if slug in seen:
             continue
@@ -537,8 +297,8 @@ def classify_themes(
 
 
 def classify_emotions(
-    text: str, system: str, resolver: dict[str, str], model: str,
-    fmt: str | dict = "json", require_citation: bool = False
+    text: str, system: str, valid: set[str], model: str,
+    fmt: dict | None = None, require_citation: bool = False
 ) -> tuple[list[tuple[str, float]], list[str], list[Note]]:
     """Return ([(slug, intensity), ...], off-list tokens, notes). See classify_themes."""
     reply = chat(system, text, model=model, fmt=fmt)
@@ -548,12 +308,9 @@ def classify_emotions(
     notes: list[Note] = []
     seen: set[str] = set()
     for item in picked:
-        token = _slug_of(item)
-        if not token:
-            continue
-        slug = resolver.get(fold(token))
-        if slug is None:
-            unknown.append(token)
+        slug = _slug_of(item)
+        if slug not in valid:
+            unknown.append(slug)
             continue
         if slug in seen:
             continue
@@ -696,10 +453,15 @@ def _distribution(counts: list[int]) -> str:
 class Options:
     """The tuning knobs, grouped so run() keeps a readable signature."""
 
-    prompts: str = DEFAULT_PROMPTS
     only: str = "both"
-    schema: bool = True
     enforce: bool = True
+
+
+# Only the emotions call asks the model to quote. Measured twice: requiring a quote for a
+# theme pushes the vaguest one up rather than down, because finding a sentence about plans
+# is never the hard part. Themes were fixed in the label definitions instead.
+THEMES_CITE = False
+EMOTIONS_CITE = True
 
 
 def run(entries, themes, emotions, commit: bool, model: str, log, out: Path | None = None,
@@ -707,18 +469,13 @@ def run(entries, themes, emotions, commit: bool, model: str, log, out: Path | No
     opts = opts or Options()
     theme_id = {t["slug"]: t["id"] for t in themes}
     emotion_id = {e["slug"]: e["id"] for e in emotions}
-    build_theme_sys, build_emotion_sys = PROMPTS[opts.prompts]
     only = opts.only
-    theme_sys = build_theme_sys(themes)
-    emotion_sys = build_emotion_sys(emotions)
-    theme_resolver = build_resolver(themes)
-    emotion_resolver = build_resolver(emotions)
-    # Enforcement follows the prompt: a call that never asked for a quote never drops for
-    # the lack of one, whatever the flag says.
-    theme_cites = build_theme_sys in CITES
-    emotion_cites = build_emotion_sys in CITES
-    theme_fmt = build_schema("themes", themes, theme_cites) if opts.schema else "json"
-    emotion_fmt = build_schema("emotions", emotions, emotion_cites) if opts.schema else "json"
+    theme_sys = theme_system(themes)
+    emotion_sys = emotion_system(emotions)
+    theme_slugs_valid = set(theme_id)
+    emotion_slugs_valid = set(emotion_id)
+    theme_fmt = build_schema("themes", themes, THEMES_CITE)
+    emotion_fmt = build_schema("emotions", emotions, EMOTIONS_CITE)
 
     con = connect() if commit else None
     report = _open_report(out, model, len(entries)) if out else None
@@ -744,13 +501,13 @@ def run(entries, themes, emotions, commit: bool, model: str, log, out: Path | No
             try:
                 if only != "emotions":
                     theme_slugs, t_bad, t_notes = classify_themes(
-                        text, theme_sys, theme_resolver, model, theme_fmt,
-                        opts.enforce and theme_cites)
+                        text, theme_sys, theme_slugs_valid, model, theme_fmt,
+                        opts.enforce and THEMES_CITE)
                     notes += t_notes
                 if only != "themes":
                     emo_pairs, e_bad, e_notes = classify_emotions(
-                        text, emotion_sys, emotion_resolver, model, emotion_fmt,
-                        opts.enforce and emotion_cites)
+                        text, emotion_sys, emotion_slugs_valid, model, emotion_fmt,
+                        opts.enforce and EMOTIONS_CITE)
                     notes += e_notes
             except OllamaError as exc:
                 sys.exit(str(exc))  # server down: stop; resume picks up where we left off.
@@ -821,7 +578,7 @@ def run(entries, themes, emotions, commit: bool, model: str, log, out: Path | No
     if truncated:
         log(f"{truncated} entrée(s) tronquée(s) pour tenir dans le contexte.")
     if off_list:
-        # Under --format schema the slug is an enum, so this should be empty. Anything here
+        # The schema makes the slug an enum, so this should always be empty. Anything here
         # means the constraint did not hold, which is a bug and not a model quirk.
         summary = ", ".join(f"{slug} ×{n}" for slug, n in sorted(off_list.items()))
         log(f"Slugs hors liste ignorés (le modèle a inventé) : {summary}")
@@ -863,26 +620,10 @@ def main(argv: list[str] | None = None) -> int:
         help="run a single call, halving the loop while tuning one dimension (default both)",
     )
     parser.add_argument(
-        "--prompts",
-        choices=sorted(PROMPTS),
-        default=DEFAULT_PROMPTS,
-        help="v1 original, v2 evidence-cited on both calls, v3 evidence-cited on emotions "
-             "only, v4 citation-first with worked examples on both, v5 v4's emotions with "
-             f"uncited themes (default {DEFAULT_PROMPTS})",
-    )
-    parser.add_argument(
-        "--format",
-        dest="fmt",
-        choices=("schema", "json"),
-        default="schema",
-        help="schema constrains the slugs and the shape; json only guarantees valid JSON, "
-             "the way the v1-v3 runs were measured (default schema)",
-    )
-    parser.add_argument(
         "--keep-ungrounded",
         action="store_true",
         help="keep a label whose citation is not in the entry, counting it instead of "
-             "dropping it (how the recorded v1-v3 runs were measured)",
+             "dropping it (how the earlier recorded runs were measured)",
     )
     parser.add_argument("--model", default=MODEL, help=f"Ollama model (default {MODEL})")
     args = parser.parse_args(argv)
@@ -908,13 +649,8 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         con.close()
 
-    opts = Options(
-        prompts=args.prompts,
-        only=args.only,
-        schema=args.fmt == "schema",
-        enforce=not args.keep_ungrounded,
-    )
-    print(f"Modèle : {args.model} · prompts {args.prompts} · format {args.fmt}"
+    opts = Options(only=args.only, enforce=not args.keep_ungrounded)
+    print(f"Modèle : {args.model}"
           + ("" if opts.enforce else " · citations non vérifiées"))
     print(f"{len(entries)} entrée(s) à traiter"
           + (" [dry run]" if not args.commit else " [écriture]") + ".\n")

@@ -51,8 +51,14 @@ Document new concepts, techniques, and knowledge gained. Reference this file to 
   obvious errors are gone. `direction` at 4 is below its old baseline of 8, and one entry
   that genuinely was about life direction lost the label to get there.
 
+- The six versions lived side by side in a `PROMPTS` registry while the comparison ran,
+  which is what made reverting to v6 a one-line change after v7 lost. Once the answer was
+  settled the registry was collapsed to the chosen pair, `theme_system` and
+  `emotion_system`, and the losing versions deleted. The numbers above are the record; the
+  code carries only what runs.
+
 **Sources:**
-- `src/lifebook/nlp/classify.py`, the `PROMPTS` table and the `DEFAULT_PROMPTS` comment.
+- `src/lifebook/nlp/classify.py`, `theme_system` / `emotion_system` and their docstrings.
 - `data/seed/themes.csv`, and the graded review files in `data/local/` written by `--out`.
 
 **Applied In:**
