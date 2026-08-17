@@ -2,36 +2,150 @@
 
 Track AI-assisted development sessions with summaries, successes, challenges, and friction points. Review this before similar sessions to learn from past experiences.
 
-## Format
+<!-- Newest first: a new session goes directly below this line. Template at the bottom. -->
 
-### YYYY-MM-DD - Session Title
+### 2026-08-17 - Auditing the docs, and finding the guardrails gone
 
 **What We Worked On:**
-- Main objectives and tasks completed
-- Features implemented or problems solved
+- Started from the journal being two sessions behind. The classifier grading and the demo
+  and method day had never been written up, so both were reconstructed from the commits and
+  the diffs and added here.
+- **Then an audit of all 22 docs against the code**, checking claims rather than reading for
+  sense: every table and column in `database.md` against `schema.sql`, every ADR reference,
+  every internal link, the corpus figures across files, and every surviving mention of
+  `confidence`.
+- **Seven stale things, and they clustered.** Nearly all traced back to the one design
+  reversal: `architecture.md` still had the map module writing `places` and
+  `entries.place_id`, tables that ADR-020 and ADR-021 removed. `product.md` described the map
+  as where the author was, which is exactly the conflation ADR-020 called out. The rest were
+  smaller: `emotions.csv` listed without `arousal` and `family`, `ingestion.md` naming
+  `python-docx` when the reader is stdlib `zipfile` by choice, and an "open questions" section
+  whose three questions ADR-013 answered a month ago.
+- **Transformers is out.** The author asked whether to use it. No: a fine-tuned French
+  classifier over 21 themes and 35 emotions needs hand-tagged entries that do not exist, the
+  zero-shot route needs one forward pass per label per entry and cannot return an intensity
+  or a citation, and it drags in torch on a CPU laptop. Embeddings, the one place it would
+  earn a spot, come from the same Ollama endpoint. Recorded as an amendment to
+  [ADR-002](decisions.md), which also still promised `confidence` columns that ADR-016 killed.
+- **Three update notes in [improvements.md](../03_planning/improvements.md)**, where work had
+  landed and nothing came back to say so: the classifier's remaining work is now just the full
+  pass, the name-span question has a precedent in ADR-022, and `person_avatars` shipped.
+- **Recreated and verified**, rather than trusted. No `jq` on this machine, so the paths come
+  out of the hook's stdin with a `sed` capture, which was pipe-tested against real repo paths
+  in both slash and backslash form, negatives included. Then proved end to end: a write into
+  `data/local` was refused and no file was created.
+- The lint pass from the 15th finished alongside this: ruff and mypy both clean over 23 files,
+  and CI now runs all three checks, with the suite running even when lint or types fail so one
+  push reports everything at once.
 
 **What Went Well:**
-- Successful approaches and techniques
-- Effective collaboration patterns
-- Quick wins
+- Auditing by claim beat reading. The column-by-column comparison, the ADR reference sweep and
+  the link check each found or ruled out things that rereading the prose would not have
+  settled either way.
+- Mypy paid for itself before it was even green: `classify_themes` and `classify_emotions`
+  return three values and were still annotated as returning two, drift left when the
+  ungrounded count was added and only the docstrings were updated.
+- The one genuinely serious finding came from checking a doc against the machine rather than
+  against the code. Nothing in the repo was wrong; the repo was missing something the docs
+  said it had.
 
 **What Could We Do Better:**
-- Areas for improvement
-- Misunderstandings or miscommunications
-- Process inefficiencies
+- The journal went two sessions unwritten and had to be rebuilt from git. That recovers what
+  changed and loses why it was hard, which is most of the value. The 2026-08-07 entry is
+  thinner than it should be for exactly that reason.
+- Several docs drifted the same day the schema changed and were not swept then. Applying a
+  reversal to every doc it touches is part of the reversal, not follow-up work.
 
 **Friction Points:**
-- Technical blockers encountered
-- Communication challenges
-- Tool or workflow limitations
+- Hook commands have to parse JSON on stdin, and this machine has no `jq`. A `sed` capture
+  works but is worth remembering as the constraint the next hook will hit too.
+- The hook only covers the file tools. A `cat` through Bash, or a `Grep`, passes its target in
+  a different field and would not be caught. The standing rule in `CLAUDE.md` is what covers
+  those, and saying so is more useful than implying the hook is airtight.
 
 **Key Takeaways:**
-- Lessons learned for future sessions
-- Best practices identified
+- A doc that asserts a mechanism has to be checked against the mechanism. Every other claim in
+  the docs was verifiable from the repo; the one that was false pointed at a file outside it.
+- When several docs go stale at once, look for the single decision underneath. Six of the
+  seven fixes here were downstream of one table rewrite.
+- Prefer widening the enforcement to narrowing the claim. The doc said "blocks access", the
+  hook blocked edits, and the doc was describing the better version.
 
 ---
 
-<!-- Add new entries below this line, newest first -->
+### 2026-08-15 - Making the repo checkable by a stranger
+
+**What We Worked On:**
+- No new pipeline capability. The day went to the things that make the work legible from
+  outside: pseudonyms, measurements written down, a runnable demo, the method, and CI.
+- **Every name in the repo pseudonymized**, and the rule written into `CLAUDE.md` rather than
+  left as a habit. It covers docs, tests, code comments, ADRs and fixtures. Real measurements
+  stay real; the people behind them are not identifiable.
+- **Two measurements moved into [learnings.md](learnings.md)** while the numbers still
+  existed: the classifier evidence table (4.2 to 3.2 emotions per entry, `direction` going
+  the wrong way), and the NER label instability table that killed ADR-020.
+- **An ERD for the core cluster** in [database.md](database.md). Entries plus the five join
+  tables, and the point it makes at a glance: every dimension a model can write carries a
+  `source`, and `entry_highlights` is the exception because only the author writes it.
+- **`lifebook.demo`**, an invented French corpus and a one-command run of the pipeline over
+  it. The corpus is gitignored, so nothing in the repo could be checked by a reader; the
+  README's claims had nothing executable behind them. `uv run python -m lifebook.demo` builds
+  the fixtures, creates a throwaway database from the real `schema.sql`, seeds from the real
+  CSVs, imports, and runs the entity pass. Nothing touches `life.db`.
+- **The fixtures are built from the failure modes**, not from a happy path: two eras of date
+  header, an inline day correction, a date range, a re-downloaded byte twin, a letter with no
+  date at all, and one filename written NFD against an NFC-keyed override, which is how a file
+  copied off a Mac arrives. The `.docx` files are real zips holding three XML parts, written
+  without a third-party dependency so they exercise the actual reader.
+- **The theme and emotion pass is deliberately out of the demo.** It needs a local Ollama
+  server and runs for hours on a laptop, which is the wrong shape for something a stranger
+  runs once.
+- **[process.md](process.md)**, the working method: each rule and the specific failure it
+  prevents, the same machine-proposes-author-decides constraint showing up inside the schema,
+  and what the author supplied that the model could not. A README pass points at it and
+  refreshes the status lines.
+- **CI**: GitHub Actions running the suite on push and pull request, with the uv cache keyed
+  on `uv.lock` because the French spaCy model is a ~500 MB wheel that should download once.
+  Needed an immediate indentation fix after the first push.
+- **In progress, uncommitted:** ruff and mypy added to the dev group with their config.
+  Ruff is clean, with three per-file ignores each carrying the reason (French accents are not
+  homoglyphs, the date regexes need `%` because an f-string would double every brace, the
+  OOXML boilerplate must not be rewrapped). Mypy still has around twenty findings.
+
+**What Went Well:**
+- The demo is the honest answer to a structural problem rather than a nicety. Privacy-first
+  means the evidence is unavailable by design, so the only fix is to ship something invented
+  that exercises the same paths.
+- Mypy earned its place immediately by finding real drift: `classify_themes` and
+  `classify_emotions` return three values and are still annotated as returning two. The
+  docstrings were updated when the third value was added and the signatures were not.
+- `process.md` was quick to write because the rules already existed in `CLAUDE.md` and each
+  one had a specific failure behind it. Documenting a method invented after the fact would
+  have been fiction.
+
+**What Could We Do Better:**
+- The learnings entries were written more than a week after the measurements. They survived
+  only because the graded review files were still on disk. The numbers should land in the doc
+  the day they are produced.
+- The first CI workflow went out with broken indentation. A local YAML parse would have caught
+  it before the push, and it is one command.
+
+**Friction Points:**
+- Most of the mypy output is noise on a codebase written without annotations in mind, and the
+  one finding that mattered was buried in it. Worth a pass, probably not worth a gate.
+- The demo `.docx` writer has to reproduce the byte shape Word produces closely enough for
+  `ingest/docx.py`, so the boilerplate is held verbatim and the linter had to be told to leave
+  those lines alone.
+
+**Key Takeaways:**
+- A private corpus makes the repo unverifiable from outside. That cost is real and the demo is
+  the payment, not decoration.
+- Build fixtures from the awkward shapes the real data has. Every case in the demo corpus
+  exists because the backlog had it and it once broke something.
+- When the method is the unusual part of a project, writing the method down is part of the
+  work.
+
+---
 
 ### 2026-08-11 - Design prompts, highlights, and what the app is for between sessions
 
@@ -101,6 +215,62 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
   ([ADR-023](decisions.md)).
 - Drop `annual_stats_json` from `yearly_reviews`: derivable counts, and the one place a stored
   number can disagree with its rows.
+
+---
+
+### 2026-08-07 - Grading the classifier, and where the fix belongs
+
+**What We Worked On:**
+- The classifier had been built and tested on structure but never graded on output. The author
+  read a 31-entry sample and it over-tagged in two different ways: 12 emotions on one rafting
+  entry, `boredom` and `powerlessness` among them, and `direction de vie` on 11 entries in 31,
+  including a restaurant meal and a walk in the woods.
+- **A `--out` review file**, since grading is the author's job and I never see the prose. It
+  pairs each entry with the tags it got, for reading and marking by hand. The flag takes a
+  stem, never a path, and the directory is fixed to `data/local` in the module: a caller that
+  could pass a path could write the corpus anywhere, which is the one thing that file must not
+  allow. Nothing on stdout ever carries entry text.
+- **Evidence-cited prompts.** Both v2 prompts make the model quote the passage carrying each
+  label, on the theory that a label you have to justify is one you cannot pick by default.
+- **It helped emotions and hurt themes**, which is only visible measuring the two separately.
+  Emotions fell from 4.2 to 3.2 per entry and the 12-emotion entry collapsed to 7 while
+  keeping its `excitement`. `direction` went from 8 picks to 13, because the model can always
+  find some sentence about plans or choices, so the citation rule licensed the vague label
+  instead of restraining it.
+- **The theme fix went into the label definitions instead.** `direction` now reads as the
+  shape of a life and explicitly not the ordinary decisions of a day, and `learning` widened
+  past school. Both are edits to `themes.csv`.
+- **`PROMPTS` keeps all three versions** and the default is v3, the measured combination
+  (evidence on emotions, v1 on themes), rather than the newest one. The two calls are
+  independent, so the versions mix freely.
+- **`_grounded()` counts invented citations and never drops a label.** Dropping would change
+  what the two runs are comparing, and a quote the model made up is worse than no quote: it
+  means the evidence rule bought nothing.
+- Committed on the 11th alongside the design-pass work.
+
+**What Went Well:**
+- Measuring per dimension. One blended number would have shown a small improvement and hidden
+  a regression, and the two dimensions would have stayed on the same wrong prompt.
+- Keeping the losing prompt in the table. It costs nothing and it is what makes the numbers in
+  learnings.md reproducible later.
+- The review file turned an opinion into a procedure: the assistant proposes the change, the
+  author grades the output, the count picks the default.
+
+**What Could We Do Better:**
+- The evidence rule was proposed as a general fix for over-tagging when it is really a fix for
+  one failure mode. A label the model must justify is restrained only when justifying it is
+  hard, and for a vague theme it never is.
+
+**Friction Points:**
+- Every iteration costs a full grading pass by a person, so the loop is slow by construction
+  and the sample has to be small enough to actually read.
+
+**Key Takeaways:**
+- A prompt fix and a definition fix are different tools. Over-tagging from a vague boundary is
+  a label-list problem, and no amount of prompt engineering moves it.
+- Ask the model for evidence, then check the evidence. An unverified citation rule measures
+  the model's willingness to produce a quote, not the quality of its labels.
+- Default to the combination measurement chose, not to the newest version of anything.
 
 ---
 
@@ -1009,3 +1179,32 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 - The non-negotiable thread across every doc: data is the source of truth, and the
   renderer is replaceable. Everything else (durability, ownership, reproducibility)
   follows from that.
+
+---
+
+## Format
+
+### YYYY-MM-DD - Session Title
+
+**What We Worked On:**
+- Main objectives and tasks completed
+- Features implemented or problems solved
+
+**What Went Well:**
+- Successful approaches and techniques
+- Effective collaboration patterns
+- Quick wins
+
+**What Could We Do Better:**
+- Areas for improvement
+- Misunderstandings or miscommunications
+- Process inefficiencies
+
+**Friction Points:**
+- Technical blockers encountered
+- Communication challenges
+- Tool or workflow limitations
+
+**Key Takeaways:**
+- Lessons learned for future sessions
+- Best practices identified

@@ -159,10 +159,13 @@ genres), but also games, books, and any other recurring category. Each category 
 appears in enough years can trace its own arc.
 
 ### Places / map
-A map of where you were over the span, from each entry's location. Filterable
-(a single trip ("Espagne 2016"), a year, or everywhere at once) and showable as pins, a
-heat-map of time spent, or routes. In the app this is an interactive map module for
-*tagging* location; in the book it becomes a printed map spread.
+A map of the places the writing names over the span, drawn from the place names found in
+the entries themselves rather than from a "where you were" field: what the entries talk
+about is what the archive actually knows. Filterable (a single trip ("Espagne 2016"), a
+year, or everywhere at once) and showable as pins or a heat-map of mentions. Many places
+will never be points (*chez Camille*, *le chalet*), so the spread carries a list beside the
+map. In the app this is an interactive module for giving a place its coordinates; in the
+book it becomes a printed map spread.
 
 ### Synthesis of life years
 Compilation of words of the year, *fêtes* (the by-age year-in-reviews), and major transitions.

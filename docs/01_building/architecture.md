@@ -25,8 +25,9 @@ processing layer (import + analysis), and the publication step (render to PDF).
 - **Curation app** writes the human-authored and human-curated data: entries, entry
   metadata (date, type, `nsfw_level`, tags), people/alias decisions, and accept/reject
   verdicts on the analysis suggestions.
-- **Python** writes the machine-generated data: imported entries, and *suggested*
-  themes/emotions/people/places (each marked `source='model'`, left for the app to confirm).
+- **Python** writes the machine-generated data: imported entries, and *suggested* names
+  (people, places, culture) plus themes and emotions, each marked `source='model'` and left
+  for the app to confirm.
 - Neither is the source of truth. `life.db` is. Both are clients.
 
 ---
@@ -56,7 +57,7 @@ Python scripts are responsible for:
 - importing the existing writings (Word docs in Google Drive, and Notion), see
   [ingestion.md](ingestion.md);
 - cleaning;
-- extracting people and locations (spaCy NER, as suggestions);
+- extracting the named things: people, places and culture (spaCy NER, as suggestions);
 - detecting themes;
 - emotional analysis;
 - statistics;
@@ -74,7 +75,7 @@ extracted free-form. The lists live as flat CSV files in Git and are the source 
 
 ```
 data/seed/themes.csv      slug, name, definition, status
-data/seed/emotions.csv    slug, name, definition, status, valence
+data/seed/emotions.csv    slug, name, definition, status, valence, arousal, family
 data/seed/nsfw_tags.csv   slug, name, definition, status
 ```
 
@@ -107,10 +108,10 @@ processing layer). Packageable as a desktop app (Tauri/Electron) later if wanted
   ones write to their own tables).
 - Yearly tops: build a year's ranked lists; the category is a select-or-add field
   backed by `top_categories` (pick an existing kind or add a new one).
-- People & alias review: assign people to entries; the consolidation queue
-  ("is *Maman* the same as *Danielle*?").
-- Events & places: tag entries with named happenings (`events`) and a location; a
-  map module to pick/confirm where you were (writes `places` + `entries.place_id`).
+- Name triage: set what each name is (`kind`), merge spellings, split one row into two,
+  dismiss junk for good; the consolidation queue ("is *Maman* the same as *Danielle*?").
+- Events & places: tag entries with named happenings (`events`); a map module to give the
+  place names coordinates (`lat` / `lng` on their `names` row, reachable through `v_places`).
 - Theme/emotion review queue: accept/reject the classifier's suggestions (the
   `source='model'` rows), stamping `tags_reviewed_at` ([ADR-016](decisions.md)).
 - Search & filter: by date, person, theme, emotion, event, place, type, `nsfw_level`.

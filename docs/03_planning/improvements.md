@@ -2,42 +2,19 @@
 
 Track future enhancements and feature ideas. Review this file during planning sessions to prioritize next steps.
 
-## Format
-
-### YYYY-MM-DD - Improvement Title
-
-**Description:**
-- What the improvement would do
-- Problem it would solve or value it would add
-
-**Motivation:**
-- Why this would be beneficial
-- Use cases or scenarios
-
-**Potential Approach:**
-- Initial thoughts on implementation
-- Technologies or patterns to consider
-
-**Priority:**
-- [ ] High - Critical improvement
-- [ ] Medium - Nice to have
-- [ ] Low - Future consideration
-
-**Dependencies:**
-- Prerequisites or related work needed
-- Blockers or considerations
-
-**Status:**
-- [ ] Proposed
-- [ ] In Progress
-- [ ] Completed
-- [ ] Deferred
-
----
-
-<!-- Add new entries below this line, newest first -->
+<!-- Newest first: a new idea goes directly below this line. Template at the bottom. -->
 
 ### 2026-08-06 - Assign a name to a selection, not just to the entry
+
+> **The open question below has a precedent (2026-08-11).**
+> [ADR-022](../01_building/decisions.md) made the same trade for highlights and chose the
+> span table: the quoted text is the truth, the character offsets are a convenience, and
+> drift is derived and surfaced rather than silently mis-marking a sentence. The prose stays
+> the author's words. Applying that here means a name span is stored the same way and the
+> importer never writes markup into `content`. The design pass also settled the visible half:
+> extraits, personnes and lieux are three highlighters over the prose
+> ([designs](../00_briefing/designs/README.md)), so the marking is committed to and the
+> storage question is what is left.
 
 **Description:**
 - Today a name is attached to a whole entry (`entry_names`). The author wants to select a
@@ -136,6 +113,11 @@ Track future enhancements and feature ideas. Review this file during planning se
 ---
 
 ### 2026-08-05 - Composed avatars for people, and the mosaic
+
+> **The table shipped 2026-08-06.** `person_avatars` is in `schema.sql` and in `life.db`,
+> append-only as decided below, so the pre-cutover window this needed has been used. What
+> remains is entirely the feature: the hand-drawn part library, the composer UI, and the
+> render step.
 
 **Description:**
 - Every `person` gets an avatar built in the app from a set of drawn parts: face shape, hair,
@@ -402,6 +384,14 @@ and the hand-labeled gold set (real app review is the measurement; revisit if ac
 a hard number). What remains before this is "done": tune the two prompts against a
 stratified `--sample`, then a full `--commit` pass.
 
+**Tuned (2026-08-07):** the prompt tuning is done and the full `--commit` pass is the only
+thing left. `--out` writes a review file the author grades by hand, and a graded 31-entry
+sample is what the deferred gold set turned into: not a fixed answer key, but enough marked
+output to count against. Making the model quote the passage behind each label cut emotions
+from 4.2 to 3.2 per entry and pushed the vaguest theme the wrong way, so the shipped default
+applies the rule to emotions only and the theme fix went into the label definitions instead
+([the numbers](../01_building/learnings.md)).
+
 **Priority:**
 - [x] High - Critical improvement
 - [ ] Medium - Nice to have
@@ -474,6 +464,39 @@ stratified `--sample`, then a full `--commit` pass.
 
 **Status:**
 - [x] Proposed
+- [ ] In Progress
+- [ ] Completed
+- [ ] Deferred
+
+---
+
+## Format
+
+### YYYY-MM-DD - Improvement Title
+
+**Description:**
+- What the improvement would do
+- Problem it would solve or value it would add
+
+**Motivation:**
+- Why this would be beneficial
+- Use cases or scenarios
+
+**Potential Approach:**
+- Initial thoughts on implementation
+- Technologies or patterns to consider
+
+**Priority:**
+- [ ] High - Critical improvement
+- [ ] Medium - Nice to have
+- [ ] Low - Future consideration
+
+**Dependencies:**
+- Prerequisites or related work needed
+- Blockers or considerations
+
+**Status:**
+- [ ] Proposed
 - [ ] In Progress
 - [ ] Completed
 - [ ] Deferred

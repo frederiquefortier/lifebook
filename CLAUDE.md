@@ -37,7 +37,8 @@ writes the DB.
   [learnings.md](docs/01_building/learnings.md), AI sessions in
   [sessions.md](docs/01_building/sessions.md), and ideas in
   [improvements.md](docs/03_planning/improvements.md).
-- Keep each doc in the format defined at the top of its file.
+- Keep each doc in the format defined at the bottom of its file. New entries go at the top,
+  newest first, directly below the comment marker.
 
 ## Conventions
 - Meta-documentation is written in **English**; the **content (entries) is French**, and

@@ -2,28 +2,7 @@
 
 Document architectural choices with context, alternatives considered, and trade-offs. Check this file before proposing changes that might conflict with past decisions.
 
-## Format
-
-### ADR-XXX: Decision Title (YYYY-MM-DD)
-
-**Context:**
-- Why the decision was needed
-- What problem it solves
-
-**Decision:**
-- What was chosen
-
-**Alternatives Considered:**
-- Option 1 -> Why rejected
-- Option 2 -> Why rejected
-
-**Consequences:**
-- Benefits
-- Trade-offs
-
----
-
-<!-- Add new entries below this line, newest first -->
+<!-- Newest first: a new ADR goes directly below this line. Template at the bottom. -->
 
 ### ADR-027: Culture shares the yearly-tops vocabulary (2026-08-11)
 
@@ -1375,6 +1354,23 @@ carries private filenames and dates, and the repo has a public-facing remote.
 - Trade-off: NLP results need confidence scores and human review (reflected by the
   `confidence` columns in the schema).
 
+**Amendment (2026-08-15):** two parts of this have been overtaken.
+
+*Transformers is not used and is not planned.* The names pass is spaCy
+([ADR-021](decisions.md)); themes and emotions go to a local generative model behind Ollama
+([ADR-007](decisions.md)). Fine-tuning a French classifier over 21 themes and 35 emotions
+needs hundreds of hand-tagged entries that do not exist, and producing them costs more than
+the problem. The zero-shot alternative needs one forward pass per label per entry and cannot
+return the intensity or the citation the prompts rely on, which is what made the tuning
+measurable ([learnings.md](learnings.md)). It would also add a multi-gigabyte torch
+dependency to a CPU-only laptop. If embeddings are ever wanted, for resurfacing or for
+clustering spellings, Ollama serves them from the same endpoint and no new library is needed.
+
+*Confidence scores are gone.* Dropped project-wide by [ADR-016](decisions.md) and
+[ADR-018](decisions.md): a small model's self-report clusters near 0.9 whether it is right or
+wrong. Provenance (`source`) plus a review stamp carries the weight instead, and the
+`confidence` columns named above are not in the schema.
+
 ---
 
 ### ADR-001: SQLite (`life.db`) as the single source of truth (2026-06-24)
@@ -1402,3 +1398,24 @@ carries private filenames and dates, and the repo has a public-facing remote.
 - Enables normalized people/themes/emotions and reproducible analysis.
 - Trade-off: concurrency and very large blobs are not SQLite strengths, so when media
   is added later, the files will live outside the DB (only references stored).
+
+---
+
+## Format
+
+### ADR-XXX: Decision Title (YYYY-MM-DD)
+
+**Context:**
+- Why the decision was needed
+- What problem it solves
+
+**Decision:**
+- What was chosen
+
+**Alternatives Considered:**
+- Option 1 -> Why rejected
+- Option 2 -> Why rejected
+
+**Consequences:**
+- Benefits
+- Trade-offs

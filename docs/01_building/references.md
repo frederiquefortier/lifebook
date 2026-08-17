@@ -10,8 +10,11 @@ not imply adoption.
 
 ## Processing layer
 - [Python](https://www.python.org/). Processing/scripting language.
-- [spaCy](https://spacy.io/). NLP for entity (people) extraction and analysis; use a French model ([`fr_core_news_*`](https://spacy.io/models/fr)) per [ADR-007](decisions.md).
-- [Hugging Face Transformers](https://huggingface.co/docs/transformers). Theme and emotion classification (French-capable models).
+- [uv](https://docs.astral.sh/uv/). Dependency and virtualenv management, pinned to Python 3.12 ([ADR-008](decisions.md)). [ruff](https://docs.astral.sh/ruff/) and [mypy](https://mypy-lang.org/) run over the package.
+- [spaCy](https://spacy.io/). NER for the names pass, on the French [`fr_core_news_lg`](https://spacy.io/models/fr) model per [ADR-007](decisions.md). All four entity labels are collected, since the label is too unstable to route on ([ADR-021](decisions.md)).
+- [Ollama](https://ollama.com/). The local inference server the theme and emotion classifier calls. One endpoint on localhost, so swapping the model is a one-line change.
+- [Qwen 2.5 7B](https://qwenlm.github.io/blog/qwen2.5/). The model behind that endpoint, chosen for French comprehension against a closed tag list, and small enough to run CPU-only.
+- [Hugging Face Transformers](https://huggingface.co/docs/transformers). Considered for theme and emotion classification and not adopted: a fine-tuned classifier needs labeled entries that do not exist, and the generative route already returns multi-label French output with an intensity and a citation.
 
 ## Curation app
 - [React](https://react.dev/) + [TipTap](https://tiptap.dev/). Editor frontend ([ADR-006](decisions.md)).

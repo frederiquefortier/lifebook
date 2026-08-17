@@ -61,9 +61,11 @@ decisions. **North star:** the book is a snapshot; the data lives for decades.
 - **Reproducible for any date range.** Any volume is reconstructable from the data with
   the same scripted (not manual) process. All volumes share one system instead of bespoke
   per-volume workflows; the span (decade / 5-year / yearly) is just a render-time filter.
-- **Privacy is a first-class feature.** Sensitive content is modeled in the data
-  (a graded `nsfw_level` + tags) and signposted clearly in the book: the
-  goal is informed reader consent rather than censorship.
+- **Privacy is a first-class feature.** The archive is intimate, so the analysis comes to
+  the data rather than the other way round: the model that reads entries runs on the
+  author's machine, and no journal text is sent to a hosted API. Sensitive content is then
+  modeled in the data (a graded `nsfw_level` + tags) and signposted clearly in the book,
+  where the goal is informed reader consent rather than censorship.
 - **Two clocks, side by side.** Honor both calendar time and personal
   (birthday-to-birthday) time; never flatten them into a single chronological stream.
   Mirrored in the schema by `yearly_reviews` (calendar) and the `birthday`

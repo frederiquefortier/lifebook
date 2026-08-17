@@ -8,6 +8,44 @@ Most of the code here was written with an AI assistant, under a set of rules kep
 interesting part is not that a model was involved, it is which decisions were deliberately
 kept away from it and why.
 
+## Why there is so much documentation
+
+`docs/` runs to roughly 6,000 lines against roughly 5,000 lines of code and tests. That ratio
+is deliberate, and it is a consequence of the method rather than a habit that got out of hand.
+
+An assistant starts every session with no memory of the last one. Anything not written down
+gets re-derived, and re-derivation is silent: the answer comes back fluent and plausible and
+contradicts a decision made three weeks ago, with nothing to flag the contradiction. On a
+project meant to last decades, that is how a schema ends up with two incompatible halves and
+no record of when they diverged. So the documents are not a description of the code written
+after the fact. They are the state the work runs on, and they are addressed to the next
+session as much as to any reader.
+
+Three places where a document did work code could not:
+
+- [ADR-021](decisions.md) overturns [ADR-020](decisions.md) after a measurement showed the
+  NER label was not stable enough to route on. That reversal was only possible because 020
+  had recorded what it assumed and why. Without it, the next session re-derives the routing
+  from scratch and the two designs sit in the repo together.
+- The classifier over-tagged, and the fix was rewriting two theme definitions rather than the
+  prompt ([learnings.md](learnings.md)). That fix exists because the vocabulary is an
+  editable artifact with a definition per label. Had the list lived inside a prompt string,
+  the same problem would have been prompt-fiddling with nothing to compare across runs.
+- [bugs.md](../02_fixing/bugs.md) records three ingestion defects that deleted prose without
+  raising anything. Each entry ends with what would have caught it, which is what stops a
+  later pass from reintroducing the same silent loss.
+
+For a team, documentation is a tax on writing code, paid so other people can read it later.
+Here it is closer to source: the ADRs decide the schema, the label definitions decide what
+the classifier can say, and CLAUDE.md decides what the assistant is allowed to do. Writing
+the decision down before the code is also what forces the decision to be made instead of
+defaulted into by whatever got implemented first.
+
+What this does not make them is a manual. These are working documents, kept in the order the
+work happened, newest first, with each file's entry template at the bottom. A reader who
+wants the system rather than its history should start at the [README](../../README.md) and
+[architecture.md](architecture.md), which are the two written outward.
+
 ## The rules, and the failure each one prevents
 
 **Design before code.** No schema, ADR, or shared structure gets edited while the design is
@@ -17,10 +55,9 @@ a plausible implementation is the most expensive kind of wrong answer: it looks 
 the thinking never happens.
 
 **Every structural decision becomes an ADR.** There are 27, and several revise earlier ones.
-[ADR-021](decisions.md) overturns [ADR-020](decisions.md) entirely after a measurement
-contradicted it. That is the mechanism that keeps a long project coherent across sessions:
-the reasoning is written down where the next session will read it, so a decision is not
-silently re-litigated three weeks later into something incompatible.
+The rule is that the record gets written when the decision is made, not when the code lands,
+because an ADR written afterwards documents what was built and loses the alternatives that
+were rejected. Those are the part a later session needs.
 
 **The assistant never writes to git.** No commits, no staging, no branches. It proposes
 message text; the author runs the command. This is not caution for its own sake. `git commit`

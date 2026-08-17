@@ -46,15 +46,27 @@ personal time. Don't try to preserve the numbers.
 ## Pipeline (backlog)
 
 1. **Extract** raw text per source:
-   - Word: read `.docx` (e.g. `python-docx`), preserving entry boundaries.
-   - Notion: export or pull via API; normalize blocks to text.
+   - Word: a `.docx` is a zip holding `word/document.xml`, so it is read with the standard
+     library and no third-party dependency. In-paragraph breaks and tabs are kept so runs on
+     either side do not fuse into one word, and a text box's paragraphs are folded into their
+     container rather than emitted twice.
+   - Notion: a workspace export, one Markdown file per page; the blocks normalize to text.
 2. **Delimit & split to one entry per date.** A single Word "Entré #N" with several
    dated passages becomes one `entries` row per date (the atomic rule, see
    [database.md](database.md)). The original entry number is dropped.
 3. **Parse dates + precision.** Normalize the varied (French) date formats (e.g. *12
-   janvier 2018*) to ISO `DATE` ([ADR-007](decisions.md)), and set `date_precision`
+   janvier 2018*) to ISO `DATE` ([ADR-007](decisions.md)) and set `date_precision`
    (`day` / `week` / `month` / `year`): fun facts are often a week, books a month, the
-   *fête* a year. Flag ambiguous/missing dates for manual fixing rather than guessing.
+   *fête* a year. A passage written across several days (*1 au 23 novembre 2022*) keeps both
+   ends in `entries.end_date` instead of being flattened to its first day
+   ([ADR-014](decisions.md)).
+
+   **Nothing is guessed and nothing is dropped.** `entries.date` is NOT NULL, so a letter
+   carrying no usable date, and prose sitting above a monthly file's first date header, are
+   held out to a report rather than invented or silently lost. The author places them in a
+   small TOML override file keyed by filename, which the next run reads
+   ([ADR-015](decisions.md)). The key is NFC-normalized, because a file copied off a Mac
+   arrives with decomposed accents and would otherwise never match.
 4. **Clean.** Strip artifacts (encoding gremlins, stray formatting), keep the content.
 5. **Classify entry type / target table.** Map each item to its `entry_type` (`journal`,
    `birthday`, `fun_fact`, `prompt`) or to a structured table (`books`,
@@ -113,9 +125,19 @@ Don't delete the cloud originals until import is checked:
 
 Only then archive + remove the Word/Notion originals.
 
-## Open questions (decide when looking at the real files)
+## What the real files settled
 
-- The exact entry-delimiter rule(s) per source.
-- How complementary content (quotes, fun facts, yearly tops, letters) is structured in
-  the originals and which `entry_type` (or `top_lists` category) each maps to.
-- Whether Notion content overlaps/duplicates the Word docs (dedup strategy).
+These were open until the backlog was actually read. Recorded here because the answers are
+what the importer implements ([ADR-013](decisions.md)).
+
+- **The delimiter is the date header, not the filename.** A whole-number `Lettre N.` is the
+  year-in-review; every other letter is classified by how many standalone date headers it
+  holds: none means it is held out, one makes a single `journal` entry, two or more split into
+  one entry per passage. The filename numbering drifted during the hand transfer and is not a
+  reliable key.
+- **Prose first, structured content later.** Books, alphabets, bingos and yearly tops are
+  skipped by this pass and typed in the app, so the importer only ever writes `entries`.
+- **Drive is the spine and Notion barely overlaps it.** Notion per-entry metadata was near
+  empty (emotions 0 of 87, tags 6%) and is dropped; only the Notion-only tail from
+  2025-11-01 keeps its entries, where the Drive in-body dates have already stopped. Byte-twin
+  `(1)/(2)/(3)` re-downloads are deduplicated by body hash.

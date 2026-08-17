@@ -2,17 +2,7 @@
 
 Track bugs with dates, solutions, and prevention notes. Search this file before debugging familiar-looking issues.
 
-## Format
-
-### YYYY-MM-DD - Brief Bug Description
-- **Issue**: What went wrong
-- **Root Cause**: Why it happened
-- **Solution**: How it was fixed
-- **Prevention**: How to avoid it in the future
-
----
-
-<!-- Add new entries below this line, newest first -->
+<!-- Newest first: a new bug goes directly below this line. Template at the bottom. -->
 
 ### 2026-08-06 - Span trimming cut hyphenated names in half
 - **Issue**: `Anna-Lou` was filed as `Anna-` in 18 entries, splitting her across two rows
@@ -99,3 +89,13 @@ Track bugs with dates, solutions, and prevention notes. Search this file before 
 - **Root Cause**: SQLite `GLOB` uses Unix-glob wildcards (`?` = one char, `*` = many); `_`/`%` are LIKE wildcards. So `'____-__-__'` matched four *literal* underscores instead of four digits.
 - **Solution**: Changed both CHECKs to `GLOB '????-??-??'` in `src/lifebook/db/schema.sql`; rebuilt with `--force` and re-seeded.
 - **Prevention**: Use `?`/`*` with GLOB and `_`/`%` with LIKE. For digit-strict checks consider `GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'` if stricter validation is wanted later.
+
+---
+
+## Format
+
+### YYYY-MM-DD - Brief Bug Description
+- **Issue**: What went wrong
+- **Root Cause**: Why it happened
+- **Solution**: How it was fixed
+- **Prevention**: How to avoid it in the future
