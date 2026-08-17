@@ -4,6 +4,54 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Newest first: a new session goes directly below this line. Template at the bottom. -->
 
+### 2026-08-17 - Reorganized the repo into one sub-project per language
+
+**What We Worked On:**
+- Started as a question about why `tests/` and `data/` sat outside `src/`. The honest answer
+  was that ADR-009 had followed the Python convention rather than the preference stated at
+  the time, which was for `src/` to hold the project and the root to hold repo-level files.
+- Settled the layout before touching anything: `src/backend/` (Python project, its own
+  `pyproject.toml`, `uv.lock`, `.python-version`, `tests/`), `src/frontend/` for the app,
+  `src/data/` beside them. Written up as ADR-029, with ADR-009 marked superseded on layout.
+- Moved the tree, updated `pyproject.toml`, `.gitignore`, the CI workflow
+  (`working-directory: src/backend`, cache glob), the pytest hook in `.claude/settings.json`,
+  the README tree, and the path references in the living docs.
+- Two code changes the move forced: `db.REPO_ROOT` became `db.SRC_ROOT`, and
+  `classify.REPORT_DIR` went from `Path("data/local")` to `LOCAL_DIR`, so it no longer
+  depends on the working directory.
+
+**What Went Well:**
+- Laying out three alternatives with costs, then two focused questions, settled a layout
+  argument in one round instead of an implementation that had to be redone.
+- Naming the .NET analogy's one broken joint early: a directory on `sys.path` is the import
+  name, so `src/backend/` cannot itself be the package. That set the container/package split
+  before any file moved.
+- Dropping `pythonpath` instead of building `src/backend/src/lifebook/`. Tests still import
+  the editable install, so the packaging check survives without the `src/src` path.
+- The two cwd-relative paths surfaced during the move rather than at the next `uv run` from
+  a different directory.
+
+**What Could We Do Better:**
+- The `uv run` commands scattered through the docs were found by grep after the move. A
+  layout change should start by listing every place the layout is written down.
+- Editing `pyproject.toml` before moving the tree left the repo in a state where the
+  background pytest hook failed on every edit for several turns. Moving first would have
+  kept the signal meaningful.
+
+**Friction Points:**
+- The pytest hook ran from the repo root, which no longer has a manifest, so it kept firing
+  false failures until `cd src/backend` was added to it.
+- The root `.venv` had to be discarded (a venv holds absolute paths and does not move). Cheap
+  in the end, because uv's global cache still had the 500 MB French spaCy wheel.
+
+**Key Takeaways:**
+- A convention adopted from a language's defaults is worth re-checking against what was
+  actually asked for. ADR-009 was defensible and still wrong for this repo.
+- When a layout is borrowed from another ecosystem, find the joint where the analogy breaks
+  before committing. Here it was the missing `RootNamespace` indirection.
+- Journal and ADR entries record what was true when written. Old path references in
+  `sessions.md` and `learnings.md` were left alone on purpose.
+
 ### 2026-08-17 - Six rounds on the theme classifier, and where prompt tuning stops paying
 
 **What We Worked On:**

@@ -1,11 +1,11 @@
 /.idea
 
 # Private/machine-local state
-data/local/
+src/data/local/
 
-# The demo fixtures are generated from src/lifebook/demo/corpus.py, so the prose is the
-# committed source and the built .docx / .md / .db are not.
-data/demo/
+# The demo fixtures are generated from src/backend/lifebook/demo/corpus.py, so the prose is
+# the committed source and the built .docx / .md / .db are not.
+src/data/demo/
 
 # Python / uv
 .venv/

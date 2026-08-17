@@ -31,7 +31,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from lifebook.db import connect
+from lifebook.db import LOCAL_DIR, connect
 from lifebook.nlp.common import fold, stratified_sample
 from lifebook.nlp.ollama import MODEL, OllamaError, chat
 
@@ -45,7 +45,7 @@ INTENSITY_LABEL = {0.33: "légère", 0.66: "modérée", 1.0: "forte"}
 # takes a stem, and the directory is fixed here. A caller that could pass a path could put
 # the corpus anywhere, which is the one thing this file must not allow. data/local is out of
 # Git and holds the rest of the corpus.
-REPORT_DIR = Path("data/local")
+REPORT_DIR = LOCAL_DIR
 DEFAULT_REPORT_STEM = "review"
 
 

@@ -175,9 +175,10 @@ def test_every_theme_definition_reaches_the_model_positively():
     # Measured: the model ignored 'Pas...' and 'Ne s'applique pas' clauses entirely, and a
     # definition that only says what a theme is not gives it nothing to match on.
     import csv
-    from pathlib import Path
+
+    from lifebook.db import SEED_DIR
     forbidden = ("ne s'applique", "pas le fait", "pas la manière", "pas les décisions")
-    with Path("data/seed/themes.csv").open(encoding="utf-8") as fh:
+    with (SEED_DIR / "themes.csv").open(encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     assert rows, "seed list not found"
     offenders = [r["slug"] for r in rows
@@ -294,7 +295,7 @@ def test_distribution_handles_no_entries():
 
 def test_report_path_stays_out_of_git():
     # data/local is gitignored and holds the corpus; the report carries entry prose.
-    assert REPORT_DIR.parts[:2] == ("data", "local")
+    assert REPORT_DIR.parts[-2:] == ("data", "local")
     assert report_path("baseline") == REPORT_DIR / "classify_baseline.md"
 
 

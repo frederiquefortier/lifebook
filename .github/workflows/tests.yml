@@ -8,6 +8,10 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    # The Python project root is src/backend/, where pyproject.toml and uv.lock live.
+    defaults:
+      run:
+        working-directory: src/backend
     steps:
       - uses: actions/checkout@v4
 
@@ -17,6 +21,7 @@ jobs:
           # Keyed on uv.lock. Matters here: the French spaCy model is a ~500 MB wheel
           # pinned in [tool.uv.sources], downloaded once and reused on every later run.
           enable-cache: true
+          cache-dependency-glob: src/backend/uv.lock
 
       - name: Install Python and dependencies
         run: uv sync --all-extras --dev

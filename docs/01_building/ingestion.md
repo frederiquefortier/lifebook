@@ -1,4 +1,4 @@
-# Ingestion
+﻿# Ingestion
 
 How existing writings get into `life.db`. This is the unglamorous majority of the work:
 getting messy, multi-source history cleanly into the schema. See

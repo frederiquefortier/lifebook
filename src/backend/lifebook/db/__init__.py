@@ -9,14 +9,14 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-# .../src/lifebook/db -> package -> src -> repo root
+# .../src/backend/lifebook/db -> package -> backend -> src, where data/ sits beside backend/
 _DB_DIR = Path(__file__).resolve().parent
 PACKAGE_ROOT = _DB_DIR.parent
-REPO_ROOT = PACKAGE_ROOT.parent.parent
+SRC_ROOT = PACKAGE_ROOT.parent.parent
 
 SCHEMA_PATH = _DB_DIR / "schema.sql"
-SEED_DIR = REPO_ROOT / "data" / "seed"
-LOCAL_DIR = REPO_ROOT / "data" / "local"  # gitignored: config + life.db
+SEED_DIR = SRC_ROOT / "data" / "seed"
+LOCAL_DIR = SRC_ROOT / "data" / "local"  # gitignored: config + life.db
 LOCAL_CONFIG_PATH = LOCAL_DIR / "config.toml"
 LIFE_DB_PATH = LOCAL_DIR / "life.db"
 

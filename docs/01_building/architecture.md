@@ -1,4 +1,4 @@
-# Architecture
+﻿# Architecture
 
 `life.db` is the **single source of truth** at the center. Everything else is a client
 that reads or writes it: the curation app (capture + human review), the Python
@@ -74,9 +74,9 @@ Themes and emotions are classified against closed, versioned lists. They are not
 extracted free-form. The lists live as flat CSV files in Git and are the source of truth:
 
 ```
-data/seed/themes.csv      slug, name, definition, status
-data/seed/emotions.csv    slug, name, definition, status, valence, arousal, family
-data/seed/nsfw_tags.csv   slug, name, definition, status
+src/data/seed/themes.csv      slug, name, definition, status
+src/data/seed/emotions.csv    slug, name, definition, status, valence, arousal, family
+src/data/seed/nsfw_tags.csv   slug, name, definition, status
 ```
 
 A seed script (`seed_labels.py`) loads them into the `themes` / `emotions` /

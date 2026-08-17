@@ -60,20 +60,22 @@ Two writers touch the database, and neither is authoritative. The app writes hum
 
 ```
 repo/
-  pyproject.toml  README.md  .gitignore
+  README.md  CLAUDE.md  .gitignore
   .github/        CI: lint, types, tests           # built
-  src/lifebook/
-    db/       schema.sql, build, seed, curate  # built
-    ingest/   Word + Notion, French dates      # built
-    nlp/      names: people/places/culture     # built, corpus pass done
-              themes, emotions, local model    # built, tuned, full pass pending
-    demo/     invented corpus, runnable        # built
-    stats/ export/ api/                        # planned
-  frontend/                                    # planned: React/TipTap curation app
-  data/{seed,local}/                           # seed CSVs (Git) + life.db (gitignored)
-  docs/                                        # brief, vision, architecture, ADRs, journal
-        00_briefing/designs/                   # app map + prompt-to-prototype briefs
-  tests/                                       # 143 tests, ingestion-heavy
+  docs/           brief, vision, architecture, ADRs, journal
+    00_briefing/designs/                           # app map + prompt-to-prototype briefs
+  src/
+    backend/      pyproject.toml, uv.lock          # the Python project root
+      lifebook/
+        db/       schema.sql, build, seed, curate  # built
+        ingest/   Word + Notion, French dates      # built
+        nlp/      names: people/places/culture     # built, corpus pass done
+                  themes, emotions, local model    # built, tuned, full pass pending
+        demo/     invented corpus, runnable        # built
+        stats/ export/ api/                        # planned
+      tests/                                       # 158 tests, ingestion-heavy
+    frontend/                                      # planned: React/TipTap curation app
+    data/{seed,local}/                             # seed CSVs (Git) + life.db (gitignored)
 ```
 
 ### Stack
@@ -92,12 +94,13 @@ As a result, regenerating a past volume re-runs the pipeline against the same da
 The corpus is private, so the repo ships an invented French one that exercises the awkward paths the real backlog has: two eras of date header, an inline day correction, a date range, a re-downloaded duplicate, an NFD filename against an NFC-keyed override, and a letter with no date at all.
 
 ```
+cd src/backend
 uv run python -m lifebook.demo
 ```
 
 It builds the fixtures, creates a throwaway database from the real schema, imports, and runs the entity pass. The summary is the point: what was deduplicated, what was deferred, and what was held out rather than dropped.
 
-Every push runs the same three checks GitHub does: `uv run ruff check .`, `uv run mypy`, and `uv run pytest`. All three are green, and the suite reports 143 tests.
+Every push runs the same three checks GitHub does, all from `src/backend/`: `uv run ruff check .`, `uv run mypy`, and `uv run pytest`. All three are green, and the suite reports 158 tests.
 
 ## Challenges
 

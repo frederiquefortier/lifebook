@@ -21,11 +21,12 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/lifebook"]
+packages = ["lifebook"]
 
 [tool.pytest.ini_options]
+# No pythonpath on purpose: tests import the editable install, not the working directory,
+# so a subpackage missing from the wheel fails the suite instead of passing locally.
 testpaths = ["tests"]
-pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100
@@ -39,17 +40,17 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 # The word lists here are read as lists of words, not as code. Written as a split string
 # they stay one scannable line per idea; as list literals they wrap into noise.
-"src/lifebook/nlp/entities.py" = ["SIM905"]
+"lifebook/nlp/entities.py" = ["SIM905"]
 # The patterns here interpolate the weekday and month alternations into regexes full of
 # {1,2} quantifiers. An f-string would need every one of those braces doubled, so % stays.
-"src/lifebook/ingest/dates.py" = ["UP031"]
+"lifebook/ingest/dates.py" = ["UP031"]
 # Holds the .docx OOXML boilerplate verbatim. Those lines are one unbreakable attribute
 # each, and rewrapping them would change the bytes Word reads.
-"src/lifebook/demo/build.py" = ["E501"]
+"lifebook/demo/build.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src/lifebook"]
+files = ["lifebook"]
 
 [[tool.mypy.overrides]]
 module = ["spacy.*"]

@@ -1,4 +1,4 @@
-# Database
+﻿# Database
 
 The complete schema for `life.db` (SQLite), the single source of truth. See
 [architecture.md](architecture.md) for how this layer fits the system and
@@ -81,7 +81,7 @@ erDiagram
 ## Schema conventions (how the DDL realizes this in SQLite)
 
 The tables below are described conceptually; the authoritative DDL is
-[`src/lifebook/db/schema.sql`](../../src/lifebook/db/schema.sql), built by
+[`src/backend/lifebook/db/schema.sql`](../../src/backend/lifebook/db/schema.sql), built by
 `lifebook.db.build_db`. Conventions applied across the whole schema (ADR-008/009/010):
 
 - **Stamped `PRAGMA user_version = 1`**: the migration baseline (ADR-010).
@@ -205,7 +205,7 @@ lexique* works by name, *la relecture* works by entry ([ADR-026](decisions.md)).
 
 ### `entry_types`
 Normalized list of entry types, the prose-shaped types stored in `entries`. Seeded from
-`data/seed/entry_types.csv` (the CSV-seed pattern of [ADR-005](decisions.md)):
+`src/data/seed/entry_types.csv` (the CSV-seed pattern of [ADR-005](decisions.md)):
 
 | Field | Type |
 |---|---|
@@ -344,7 +344,7 @@ the rest: `person_relationships` and `person_avatars` must point at a person, an
 cannot stop being one while those rows exist.
 
 ### `relationship_types`
-Normalized relationship taxonomy. Seeded from `data/seed/relationship_types.csv`
+Normalized relationship taxonomy. Seeded from `src/data/seed/relationship_types.csv`
 (the CSV-seed pattern of [ADR-005](decisions.md)); new categories are a CSV edit and a
 re-seed, no schema change.
 
@@ -412,13 +412,13 @@ derived, exported by Python beside the other exports, so the JSON stays the sour
 ## Analysis dimensions
 
 Themes and emotions are closed, versioned label lists ([ADR-005](decisions.md)).
-Their source of truth is flat CSV files in Git (`data/seed/themes.csv`,
-`data/seed/emotions.csv`); the tables below are the runtime copy, seeded from those
+Their source of truth is flat CSV files in Git (`src/data/seed/themes.csv`,
+`src/data/seed/emotions.csv`); the tables below are the runtime copy, seeded from those
 CSVs by `seed_labels.py` and never hand-edited. The tables exist so the join tables can
 reference stable `id`s and so labels can be aggregated in SQL.
 
 ### `themes`
-Runtime copy of the theme list (seeded from `data/seed/themes.csv`).
+Runtime copy of the theme list (seeded from `src/data/seed/themes.csv`).
 
 | Field | Type |
 |---|---|
@@ -434,7 +434,7 @@ never deleted, so historical tags stay valid).
 Examples: `identity`, `travel`, `ambition`, `family`, `creativity`, `grief`, `love`.
 
 ### `emotions`
-Runtime copy of the emotion list (seeded from `data/seed/emotions.csv`). 35 felt states
+Runtime copy of the emotion list (seeded from `src/data/seed/emotions.csv`). 35 felt states
 ([ADR-011](decisions.md)).
 
 | Field | Type |
@@ -622,7 +622,7 @@ A fixed 0–3 scale, each tied to a concrete book treatment:
 
 ### `nsfw_tags`
 Closed list of sensitivity categories (the *topic* of sensitive content), seeded
-from `data/seed/nsfw_tags.csv`, same source-vs-runtime-copy pattern as themes /
+from `src/data/seed/nsfw_tags.csv`, same source-vs-runtime-copy pattern as themes /
 emotions ([ADR-005](decisions.md)).
 
 | Field | Type |

@@ -4,6 +4,65 @@ Document architectural choices with context, alternatives considered, and trade-
 
 <!-- Newest first: a new ADR goes directly below this line. Template at the bottom. -->
 
+### ADR-029: One sub-project per language under `src/` (2026-08-17)
+
+**Context:**
+- [ADR-009](#adr-009-repository-layout-one-lifebook-python-package-as-the-sole-db-writer-2026-06-24)
+  chose the Python src-layout: `src/` held only the importable package, everything else
+  (`data/`, `tests/`, `pyproject.toml`, `frontend/`) sat at the repo root. Twelve entries
+  at the root, and `src/` with exactly one child.
+- That was the Python convention rather than the stated preference, which was for `src/`
+  to hold the project and the root to hold only repo-level files.
+- The React app is about to be built. Under ADR-009 it would land at the root as
+  `frontend/`, with the FastAPI backend inside `src/lifebook/api/`: the two halves of the
+  app in two unrelated places, and nothing in the tree saying why.
+
+**Decision:**
+- `src/` holds one sub-project per language, each owning its own manifest and tests, the
+  way a .NET solution holds a project per assembly:
+  ```
+  repo/  README.md  CLAUDE.md  .gitignore  .github/  docs/
+         src/backend/   pyproject.toml, uv.lock, .python-version
+                        lifebook/{db,ingest,nlp,stats,export,api}/  tests/
+         src/frontend/  the React/TipTap app (not built yet)
+         src/data/      seed/ (Git) + local/ (gitignored)
+  ```
+- `src/backend/` is the project folder and `lifebook/` inside it is the package. Python has
+  no equivalent of `RootNamespace`, so a directory on `sys.path` is the import name:
+  making `backend/` itself the package would mean `from backend.db import connect`, a
+  generic name that says nothing about what the code is.
+- **All uv commands run from `src/backend/`.** That is where `.venv` lives too.
+- `pytest` sets no `pythonpath`. Tests import the editable install rather than the working
+  directory, which keeps the one thing the old src-layout bought: a subpackage missing from
+  the wheel fails the suite instead of passing locally.
+
+**Alternatives Considered:**
+- Keep ADR-009 -> Leaves the app split across `src/lifebook/api/` and a root `frontend/`,
+  and leaves a `src/` with a single child.
+- Manifest at the repo root, pointing down at `src/backend/lifebook` -> `uv run` works from
+  anywhere and CI needs no path flags, but the root keeps `pyproject.toml`, `uv.lock` and
+  `.python-version`, which is most of what the move was meant to clear.
+- `src/backend/src/lifebook/` -> Preserves the strict src-layout inside the sub-project, at
+  the cost of a `src/src` path nobody wants to read.
+- Flat layout (`lifebook/` at the root) -> Gives `lifebook/lifebook/db/` repetition, and
+  imports resolving from the working directory stop packaging mistakes from failing tests.
+
+**Consequences:**
+- The root is 6 entries instead of 12. `.github/` has to stay there for Actions to see it.
+- The two halves of the curation app read as siblings, and the language boundary is the
+  only directory boundary at the top of `src/`.
+- Adding a second Python project later costs nothing: it becomes another folder under
+  `src/`, with its own manifest.
+- Trade-off: `cd src/backend` before any uv command, and CI carries a
+  `working-directory`. Forgetting it gives "no `pyproject.toml` found" rather than
+  anything subtle.
+- Trade-off: `data/local/` now reads as living under `src/`, though a SQLite file and a
+  private corpus are not source. Keeping the root clean was worth the loose naming.
+- `db.REPO_ROOT` is gone, replaced by `db.SRC_ROOT`, and `classify.REPORT_DIR` is now
+  absolute (derived from `LOCAL_DIR`) instead of relative to the working directory.
+
+---
+
 ### ADR-028: Some entry types are kept but never tagged (2026-08-17)
 
 **Context:**
@@ -1063,6 +1122,11 @@ re-ingesting. The migration runner is built at the true cutover, not before.
 ---
 
 ### ADR-009: Repository layout: one `lifebook` Python package as the sole DB writer (2026-06-24)
+
+> **Layout superseded by [ADR-029](#adr-029-one-sub-project-per-language-under-src-2026-08-17)
+> (2026-08-17).** What survives: one `lifebook` package is still the sole DB writer, the
+> FastAPI backend still lives inside it as `api/`, and the frontend is still the one
+> separate non-Python piece. What changed: where the directories sit.
 
 **Context:**
 - Code is starting. ADR-006 establishes that Python is the only language that writes

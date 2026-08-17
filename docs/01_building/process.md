@@ -1,4 +1,4 @@
-# How this gets built
+﻿# How this gets built
 
 A note on method, because the way this repo was written is unusual enough to be worth
 stating plainly rather than leaving a reader to infer it.
@@ -65,7 +65,7 @@ takes the whole index, so an assistant staging one file can sweep unrelated work
 commit that claims to be about something else, and the author's working state is not
 auditable from the outside.
 
-**The assistant never reads the corpus.** `data/local/` holds the journal, and a hook blocks
+**The assistant never reads the corpus.** `src/data/local/` holds the journal, and a hook blocks
 access to it. Entry text pulled into a transcript leaves the machine, which the privacy
 principle the whole project rests on forbids. The assistant runs the tooling and reads its
 aggregate output: counts, distributions, hold-out reports. It has never read an entry.

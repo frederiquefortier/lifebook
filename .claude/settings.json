@@ -22,11 +22,11 @@
           },
           {
             "type": "command",
-            "command": "f=$(sed -n 's/.*\"file_path\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); case \"$f\" in *schema.sql|*seed*.csv) printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"That edit leaves life.db behind the file. Re-seed with: uv run python -m lifebook.db.seed_labels --commit. A schema change needs uv run python -m lifebook.db.build_db --force, which drops every row, so check whether the change is additive before running it. Also update docs/01_building/database.md.\"}}';; esac"
+            "command": "f=$(sed -n 's/.*\"file_path\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); case \"$f\" in *schema.sql|*seed*.csv) printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"That edit leaves life.db behind the file. Every uv command runs from src/backend. Re-seed with: uv run python -m lifebook.db.seed_labels --commit. A schema change needs uv run python -m lifebook.db.build_db --force, which drops every row, so check whether the change is additive before running it. Also update docs/01_building/database.md.\"}}';; esac"
           },
           {
             "type": "command",
-            "command": "f=$(sed -n 's/.*\"file_path\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); case \"$f\" in *src*.py|*tests*.py) uv run pytest -q || exit 2;; esac",
+            "command": "f=$(sed -n 's/.*\"file_path\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'); case \"$f\" in *src*.py|*tests*.py) cd src/backend && uv run pytest -q || exit 2;; esac",
             "async": true,
             "asyncRewake": true,
             "rewakeSummary": "pytest failed",

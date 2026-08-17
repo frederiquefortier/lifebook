@@ -31,6 +31,15 @@ The app and Python are both DB clients; see "who writes what" in
 [architecture.md](docs/01_building/architecture.md). Python is the only language that
 writes the DB.
 
+## Layout
+`src/` holds one sub-project per language: `src/backend/` (Python, with `pyproject.toml`,
+`uv.lock` and `tests/`) and `src/frontend/` (the React app, not built yet). `src/data/`
+sits beside them: `seed/` in Git, `local/` out of it. The repo root keeps only
+`README.md`, `CLAUDE.md`, `.gitignore`, `.github/` and `docs/` ([ADR-029](docs/01_building/decisions.md)).
+
+**Every uv command runs from `src/backend/`**, not the repo root: `cd src/backend` first,
+or `uv run --project src/backend ...`.
+
 ## Working in the docs (dev journal)
 - Before changing direction, check [decisions.md](docs/01_building/decisions.md) (ADRs).
 - Log bug fixes in [bugs.md](docs/02_fixing/bugs.md), new concepts in
