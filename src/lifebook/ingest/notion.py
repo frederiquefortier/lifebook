@@ -81,7 +81,11 @@ def collect(notion_dir: Path) -> list[NotionEntry]:
     kept: list[NotionEntry] = []
     for md in sorted(notion_dir.glob("*.md")):
         entry = _parse_page(md)
-        if entry and entry.journal.startswith("Lettres") and entry.content:
-            if dt.date.fromisoformat(entry.date) >= CUTOVER:
-                kept.append(entry)
+        if (
+            entry
+            and entry.journal.startswith("Lettres")
+            and entry.content
+            and dt.date.fromisoformat(entry.date) >= CUTOVER
+        ):
+            kept.append(entry)
     return kept

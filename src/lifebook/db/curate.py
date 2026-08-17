@@ -111,7 +111,9 @@ def split(con, name_id: int, entry_ids: list[int], new_name: str, aliases: list[
         con.execute(
             "INSERT OR IGNORE INTO name_aliases (name_id, alias) VALUES (?, ?)", (new_id, alias)
         )
-    con.execute("INSERT OR IGNORE INTO name_aliases (name_id, alias) VALUES (?, ?)", (new_id, new_name))
+    con.execute(
+        "INSERT OR IGNORE INTO name_aliases (name_id, alias) VALUES (?, ?)", (new_id, new_name)
+    )
     return {"new_id": new_id, "moved": moved, "left": entry_count(con, name_id)}
 
 
@@ -169,7 +171,8 @@ def examples(con, name_id: int, limit: int = 5, width: int = 90) -> list[dict]:
     aliases = [r[0] for r in con.execute(
         "SELECT alias FROM name_aliases WHERE name_id = ?", (name_id,))]
     row = _row(con, name_id)
-    needles = sorted({fold(a) for a in aliases + [row["display_name"]] if a}, key=len, reverse=True)
+    spellings = [*aliases, row["display_name"]]
+    needles = sorted({fold(a) for a in spellings if a}, key=len, reverse=True)
     out: list[dict] = []
     rows = con.execute(
         "SELECT e.id, e.date, e.content FROM entry_names en JOIN entries e ON e.id = en.entry_id "
@@ -215,7 +218,7 @@ def conflicts(con) -> list[dict]:
     for row in rows:
         seen.setdefault(fold(row["alias"]), []).append(row)
     out = []
-    for key, group in seen.items():
+    for group in seen.values():
         owners = {r["id"]: r["display_name"] for r in group}
         if len(owners) > 1:
             out.append({"alias": group[0]["alias"], "owners": owners})
@@ -273,15 +276,17 @@ def main(argv: list[str] | None = None) -> int:
                 "SELECT n.id, n.display_name, n.kind, count(en.entry_id) k "
                 f"FROM names n JOIN entry_names en ON en.name_id = n.id {where} "
                 "GROUP BY n.id ORDER BY k DESC, n.display_name LIMIT ?",
-                params + (args.limit,),
+                (*params, args.limit),
             ).fetchall()
             for r in rows:
-                print("%6d  %-28s %-8s %4d entrées" % (r["id"], r["display_name"], r["kind"], r["k"]))
+                print(
+                    f"{r['id']:6d}  {r['display_name']:<28} {r['kind']:<8} {r['k']:4d} entrées"
+                )
             return 0
 
         if args.cmd == "show":
             row = _row(con, args.name_id)
-            print("#%d  %s  [%s, %s]" % (row["id"], row["display_name"], row["kind"], row["status"]))
+            print(f"#{row['id']}  {row['display_name']}  [{row['kind']}, {row['status']}]")
             aliases = [r[0] for r in con.execute(
                 "SELECT alias FROM name_aliases WHERE name_id = ?", (args.name_id,))]
             print("  orthographes : " + ", ".join(aliases))
@@ -289,17 +294,17 @@ def main(argv: list[str] | None = None) -> int:
                 "SELECT e.id, e.date FROM entry_names en JOIN entries e ON e.id = en.entry_id "
                 "WHERE en.name_id = ? ORDER BY e.date", (args.name_id,)).fetchall()
             shown = entries[:12]
-            print("  %d entrée(s) : %s%s" % (
-                len(entries),
-                ", ".join("#%d (%s)" % (e["id"], e["date"]) for e in shown),
-                " ..." if len(entries) > len(shown) else "",
-            ))
+            listed = ", ".join(f"#{e['id']} ({e['date']})" for e in shown)
+            more = " ..." if len(entries) > len(shown) else ""
+            print(f"  {len(entries)} entrée(s) : {listed}{more}")
             found = examples(con, args.name_id, args.examples)
             if found:
                 print("\n  En contexte :")
                 for ex in found:
-                    print("    [%s] #%d  ...%s >>%s<< %s..."
-                          % (ex["date"], ex["entry_id"], ex["before"], ex["match"], ex["after"]))
+                    print(
+                        f"    [{ex['date']}] #{ex['entry_id']}  "
+                        f"...{ex['before']} >>{ex['match']}<< {ex['after']}..."
+                    )
             elif entries:
                 # every spelling was trimmed out of the prose it came from
                 print("\n  (aucune occurrence retrouvee dans le texte)")
@@ -308,9 +313,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "conflicts":
             found = conflicts(con)
             for c in found:
-                print("%-24s -> %s" % (c["alias"], ", ".join(
-                    "#%d %s" % (i, n) for i, n in c["owners"].items())))
-            print("%d orthographe(s) ambiguë(s)." % len(found))
+                owners = ", ".join(f"#{i} {n}" for i, n in c["owners"].items())
+                print(f"{c['alias']:<24} -> {owners}")
+            print(f"{len(found)} orthographe(s) ambiguë(s).")
             return 0
 
         if args.cmd == "merge":
@@ -331,8 +336,8 @@ def main(argv: list[str] | None = None) -> int:
             print("écrit dans life.db")
             if args.cmd == "split":
                 for c in conflicts(con):
-                    print("  ambigu : %s -> %s" % (c["alias"], ", ".join(
-                        "#%d %s" % (i, n) for i, n in c["owners"].items())))
+                    owners = ", ".join(f"#{i} {n}" for i, n in c["owners"].items())
+                    print(f"  ambigu : {c['alias']} -> {owners}")
         else:
             con.rollback()
             print("(dry run ; ajoute --commit pour écrire)")

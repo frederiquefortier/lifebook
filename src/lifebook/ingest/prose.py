@@ -25,8 +25,10 @@ import sys
 import tomllib
 import unicodedata
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from ..db import LOCAL_DIR, connect
 from . import notion
@@ -81,7 +83,13 @@ def _label(filename: str) -> str:
     return stem[7:].strip() if stem.startswith("Lettre ") else stem.strip()
 
 
-def _scan(paras: list[str]):
+# A scanned paragraph, tagged by what it turned out to be: ('date', span), ('recap', None) or
+# ('text', para). The tag decides the payload's type, which a checker cannot follow through
+# tuple unpacking, so the payload stays Any and every reader branches on the tag first.
+Event = tuple[str, Any]
+
+
+def _scan(paras: list[str]) -> Iterator[Event]:
     """Walk paragraphs once, yielding ('date', span) | ('recap', None) | ('text', para).
 
     Blank lines, filing markers, and the body of a recap block (everything after a recap
@@ -122,7 +130,7 @@ def load_overrides(path: Path = OVERRIDES_PATH) -> dict[str, dict]:
 
 
 def _split_by_leading_dates(
-    events: list[tuple[str, object]], source: str
+    events: list[Event], source: str
 ) -> tuple[list[Entry], list[str]]:
     """Split events where each date header opens the passage that follows it.
 
@@ -151,7 +159,9 @@ def _split_by_leading_dates(
     return result, preamble
 
 
-_OVERRIDE_MODES = frozenset({"whole", "preamble", "defer_preamble", "end_dates", "sections", "skip"})
+_OVERRIDE_MODES = frozenset(
+    {"whole", "preamble", "defer_preamble", "end_dates", "sections", "skip"}
+)
 
 
 def _validate_override(source: str, override: dict) -> None:
@@ -163,7 +173,9 @@ def _validate_override(source: str, override: dict) -> None:
         try:
             _iso(value)  # type: ignore[arg-type]
         except (ValueError, TypeError, AttributeError) as exc:
-            raise ValueError(f"{source}: {where} is not a valid DD-MM-YYYY date: {value!r}") from exc
+            raise ValueError(
+                f"{source}: {where} is not a valid DD-MM-YYYY date: {value!r}"
+            ) from exc
 
     mode = override.get("mode")
     if mode not in _OVERRIDE_MODES:
@@ -185,7 +197,7 @@ def _validate_override(source: str, override: dict) -> None:
 
 
 def _apply_override(
-    events: list[tuple[str, object]], label: str, source: str, stats: Counter, override: dict
+    events: list[Event], label: str, source: str, stats: Counter, override: dict
 ) -> tuple[list[Entry], Holdout | None]:
     """Resolve a file the automatic classifier can't place, per its override entry.
 
@@ -223,7 +235,8 @@ def _apply_override(
         if mode == "preamble":
             if preamble:
                 date = _iso(override["date"])
-                result.insert(0, Entry(date, "day", "journal", None, "\n\n".join(preamble).strip(), source))
+                body = "\n\n".join(preamble).strip()
+                result.insert(0, Entry(date, "day", "journal", None, body, source))
             else:
                 # The override promised a dated preamble entry but the file has none; the
                 # date you set placed nothing. Surface it rather than pass quietly.
@@ -240,12 +253,13 @@ def _apply_override(
         # passage above it instead of opening the one below. Closing headers are assumed to
         # be single dates; a range header would bind its end_date to the passage above.
         result = []
-        buffer = []
+        buffer: list[str] = []
         for kind, val in events:
             if kind == "date":
                 if buffer:
                     date, end = val
-                    result.append(Entry(date, "day", "journal", None, "\n\n".join(buffer).strip(), source, end))
+                    body = "\n\n".join(buffer).strip()
+                    result.append(Entry(date, "day", "journal", None, body, source, end))
                     buffer = []
             elif kind == "text":
                 buffer.append(val)
@@ -262,7 +276,7 @@ def _apply_override(
     # not body text). Remove each title only once, at its first occurrence, so a body line
     # that legitimately repeats the short title string later is not also deleted.
     remaining = {sec["title"].strip() for sec in secs}
-    kept: list[tuple[str, object]] = []
+    kept: list[Event] = []
     for kind, val in events:
         if kind == "text" and val.strip() in remaining:
             remaining.discard(val.strip())
@@ -270,9 +284,11 @@ def _apply_override(
         kept.append((kind, val))
     result, preamble = _split_by_leading_dates(kept, source)
     if len(result) != len(secs):
-        raise ValueError(f"{source}: sections override expected {len(secs)} entries, got {len(result)}")
+        raise ValueError(
+            f"{source}: sections override expected {len(secs)} entries, got {len(result)}"
+        )
     titled: list[Entry] = []
-    for entry, sec in zip(result, secs):
+    for entry, sec in zip(result, secs, strict=True):
         want = _iso(sec["date"])
         if entry.date != want:
             raise ValueError(f"{source}: section date {entry.date} does not match override {want}")
@@ -358,7 +374,10 @@ def build_entries(
     consumed: set[str] = set()  # override keys that actually matched a processed file
 
     # Visit canonical names before their '(1)' copies so dedup keeps the canonical source.
-    ordered = sorted(drive_dir.glob("Lettre*.docx"), key=lambda p: (bool(_DUP_SUFFIX.search(p.name)), p.name))
+    ordered = sorted(
+        drive_dir.glob("Lettre*.docx"),
+        key=lambda p: (bool(_DUP_SUFFIX.search(p.name)), p.name),
+    )
     for path in ordered:
         stats["files_total"] += 1
         if _SPECIAL.search(path.name):
@@ -387,10 +406,13 @@ def build_entries(
     # date is pinned when it isn't. Surface every leftover key instead of dropping it silently.
     for key in sorted(set(overrides) - consumed):
         stats["overrides_unmatched"] += 1
-        holdouts.append(Holdout(key, 0, "", "override key matched no ingested file (typo, lost dedup, or a special)"))
+        reason = "override key matched no ingested file (typo, lost dedup, or a special)"
+        holdouts.append(Holdout(key, 0, "", reason))
 
     for recent in notion.collect(notion_dir):
-        entries.append(Entry(recent.date, "day", "journal", recent.title, recent.content, recent.source))
+        entries.append(
+            Entry(recent.date, "day", "journal", recent.title, recent.content, recent.source)
+        )
         stats["notion_kept"] += 1
 
     stats["total_entries"] = len(entries)
@@ -431,22 +453,28 @@ def _write_report(holdouts: list[Holdout], path: Path) -> None:
 
 
 def _print_summary(entries: list[Entry], holdouts: list[Holdout], stats: Counter) -> None:
-    print("Drive files:            %3d" % stats["files_total"])
-    print("  specials skipped:     %3d" % stats["specials_skipped"])
-    print("  exact dupes removed:  %3d" % stats["dupes_removed"])
-    print("  reviews (birthday):   %3d" % stats["reviews"])
-    print("  single letters:       %3d" % stats["single_letters"])
-    print("  monthly journals:     %3d  -> %d dated entries" % (stats["journal_files"], stats["journal_entries"]))
-    print("  date-range entries:   %3d" % stats["ranges"])
-    print("  recap blocks deferred:%3d" % stats["section_blocks_deferred"])
-    print("  empty (skipped):      %3d" % stats["empty_skipped"])
-    print("  orphan preamble paras:%3d  (held out, not dropped)" % stats["orphan_preamble"])
-    print("  overridden: skip files:%3d  preamble dropped:%3d" % (stats["deferred_files"], stats["deferred_preamble"]))
-    print("  overrides unmatched:  %3d  (keys that matched no file)" % stats["overrides_unmatched"])
-    print("Notion-only kept:       %3d" % stats["notion_kept"])
-    print("Held out (files):       %3d  -> %s" % (len(holdouts), REPORT_PATH))
+    print(f"Drive files:            {stats['files_total']:3d}")
+    print(f"  specials skipped:     {stats['specials_skipped']:3d}")
+    print(f"  exact dupes removed:  {stats['dupes_removed']:3d}")
+    print(f"  reviews (birthday):   {stats['reviews']:3d}")
+    print(f"  single letters:       {stats['single_letters']:3d}")
+    print(
+        f"  monthly journals:     {stats['journal_files']:3d}"
+        f"  -> {stats['journal_entries']} dated entries"
+    )
+    print(f"  date-range entries:   {stats['ranges']:3d}")
+    print(f"  recap blocks deferred:{stats['section_blocks_deferred']:3d}")
+    print(f"  empty (skipped):      {stats['empty_skipped']:3d}")
+    print(f"  orphan preamble paras:{stats['orphan_preamble']:3d}  (held out, not dropped)")
+    print(
+        f"  overridden: skip files:{stats['deferred_files']:3d}"
+        f"  preamble dropped:{stats['deferred_preamble']:3d}"
+    )
+    print(f"  overrides unmatched:  {stats['overrides_unmatched']:3d}  (keys that matched no file)")
+    print(f"Notion-only kept:       {stats['notion_kept']:3d}")
+    print(f"Held out (files):       {len(holdouts):3d}  -> {REPORT_PATH}")
     print("-" * 40)
-    print("TOTAL entries:          %3d" % len(entries))
+    print(f"TOTAL entries:          {len(entries):3d}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -469,7 +497,7 @@ def main(argv: list[str] | None = None) -> int:
             con.commit()
         finally:
             con.close()
-        print("committed %d entries to %s" % (written, args.db))
+        print(f"committed {written} entries to {args.db}")
     else:
         print("(dry run; pass --commit --db <path> to write)")
     return 0

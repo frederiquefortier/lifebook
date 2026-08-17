@@ -88,10 +88,12 @@ def parse_range(text: str) -> tuple[str, str] | None:
     if len(parts) != 2:
         return None
     left, right = _partial(parts[0]), _partial(parts[1])
-    if not left or not right or right[1] is None or right[2] is None:
+    if not left or not right:
         return None
     lday, lmonth, lyear = left
     end_day, end_month, end_year = right
+    if end_month is None or end_year is None:  # the right side has to carry both
+        return None
     start_month = lmonth if lmonth is not None else end_month
     start_year = lyear if lyear is not None else end_year
     try:

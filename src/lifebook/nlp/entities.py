@@ -169,7 +169,7 @@ def best_kind(labels: Counter) -> str:
     Majority would file Éloi under culture: he is MISC 83 times and PER 6. A single PER is
     worth more than any amount of MISC, which means "no idea".
     """
-    kinds = {KIND_BY_LABEL[l] for l in labels}
+    kinds = {KIND_BY_LABEL[label] for label in labels}
     for kind in KIND_RANK:
         if kind in kinds:
             return kind
@@ -266,7 +266,7 @@ def record_aliases(con, resolver, seen: dict[str, Counter]) -> int:
     """
     added = 0
     for key, counts in seen.items():
-        row_id, status = resolver.get(key, (0, ""))
+        row_id, _status = resolver.get(key, (0, ""))
         if row_id <= 0:
             continue
         for spelling in counts:
@@ -278,11 +278,13 @@ def record_aliases(con, resolver, seen: dict[str, Counter]) -> int:
     return added
 
 
-def apply_guesses(con, resolver, spellings: dict[str, Counter], labels: dict[str, Counter]) -> tuple[int, int]:
-    """Set each row's display name and kind from everything the corpus said. Returns (renamed, retyped).
+def apply_guesses(
+    con, resolver, spellings: dict[str, Counter], labels: dict[str, Counter]
+) -> tuple[int, int]:
+    """Set each row's display name and kind from everything the corpus said.
 
     Only rows still guessed by the model are touched. Once the author has named or typed a
-    row, that is theirs and no later pass may vote it away.
+    row, that is theirs and no later pass may vote it away. Return (renamed, retyped).
     """
     renamed = retyped = 0
     for key, counts in spellings.items():
@@ -308,7 +310,9 @@ def apply_guesses(con, resolver, spellings: dict[str, Counter], labels: dict[str
 def write_entry_names(con, entry: dict, name_ids: list[int]) -> None:
     """Replace this entry's model links and stamp it classified, in one transaction."""
     if entry["names_reviewed_at"] is None:
-        con.execute("DELETE FROM entry_names WHERE entry_id = ? AND source = 'model'", (entry["id"],))
+        con.execute(
+            "DELETE FROM entry_names WHERE entry_id = ? AND source = 'model'", (entry["id"],)
+        )
         con.executemany(
             "INSERT OR IGNORE INTO entry_names (entry_id, name_id, source) VALUES (?, ?, 'model')",
             [(entry["id"], nid) for nid in name_ids],
@@ -330,7 +334,8 @@ def run(entries: list[dict], commit: bool, model: str, log, db=None) -> None:
         empty = skipped = 0
 
         texts = [e["content"] for e in entries]
-        for i, (entry, doc) in enumerate(zip(entries, nlp.pipe(texts, batch_size=8)), 1):
+        piped = zip(entries, nlp.pipe(texts, batch_size=8), strict=True)
+        for i, (entry, doc) in enumerate(piped, 1):
             found = extract(doc)
             if not found:
                 empty += 1

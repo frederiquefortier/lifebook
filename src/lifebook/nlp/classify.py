@@ -77,7 +77,7 @@ def load_labels(table: str) -> list[dict]:
 
 
 def _format_labels(labels: list[dict]) -> str:
-    return "\n".join(f"- {l['slug']} ({l['name']}) : {l['definition']}" for l in labels)
+    return "\n".join(f"- {x['slug']} ({x['name']}) : {x['definition']}" for x in labels)
 
 
 def theme_system(themes: list[dict]) -> str:
@@ -201,9 +201,9 @@ def build_resolver(labels: list[dict]) -> dict[str, str]:
     real slug; a token that matches neither is a genuine off-list invention.
     """
     resolver: dict[str, str] = {}
-    for l in labels:
-        resolver[fold(l["slug"])] = l["slug"]
-        resolver[fold(l["name"])] = l["slug"]
+    for label in labels:
+        resolver[fold(label["slug"])] = label["slug"]
+        resolver[fold(label["name"])] = label["slug"]
     return resolver
 
 
@@ -216,11 +216,13 @@ def _fit(content: str) -> tuple[str, bool]:
 
 def classify_themes(
     text: str, system: str, resolver: dict[str, str], model: str
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], int]:
     """Return (known slugs, off-list tokens, ungrounded count) for the entry's themes."""
     reply = chat(system, text, model=model, fmt="json")
     picked = json.loads(reply).get("themes") or []
-    known, unknown, ungrounded = [], [], 0
+    known: list[str] = []
+    unknown: list[str] = []
+    ungrounded = 0
     seen: set[str] = set()
     for raw in picked:
         token = _slug_of(raw)
@@ -238,11 +240,13 @@ def classify_themes(
 
 def classify_emotions(
     text: str, system: str, resolver: dict[str, str], model: str
-) -> tuple[list[tuple[str, float]], list[str]]:
+) -> tuple[list[tuple[str, float]], list[str], int]:
     """Return ([(slug, intensity), ...], off-list tokens, ungrounded count)."""
     reply = chat(system, text, model=model, fmt="json")
     picked = json.loads(reply).get("emotions") or []
-    known, unknown, ungrounded = [], [], 0
+    known: list[tuple[str, float]] = []
+    unknown: list[str] = []
+    ungrounded = 0
     seen: set[str] = set()
     for item in picked:
         if isinstance(item, dict):
@@ -381,8 +385,11 @@ def run(entries, themes, emotions, commit: bool, model: str, log, out: Path | No
                 truncated += 1
                 log(f"  entrée {entry['id']} tronquée à {ENTRY_CHAR_BUDGET} car "
                     f"({entry['length']} car.) pour tenir dans le contexte.")
-            theme_slugs, t_bad, t_loose = [], [], 0
-            emo_pairs, e_bad, e_loose = [], [], 0
+            theme_slugs: list[str] = []
+            emo_pairs: list[tuple[str, float]] = []
+            t_bad: list[str] = []
+            e_bad: list[str] = []
+            t_loose = e_loose = 0
             try:
                 if only != "emotions":
                     theme_slugs, t_bad, t_loose = classify_themes(
@@ -411,7 +418,7 @@ def run(entries, themes, emotions, commit: bool, model: str, log, out: Path | No
                 + (", ".join(f"{s} ({inten})" for s, inten in emo_pairs) or "(aucune)")
             )
 
-            if commit:
+            if con is not None:  # opened only when commit is set
                 write_tags(
                     con,
                     entry["id"],
@@ -446,7 +453,9 @@ def run(entries, themes, emotions, commit: bool, model: str, log, out: Path | No
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Classify entries' themes and emotions into life.db.")
+    parser = argparse.ArgumentParser(
+        description="Classify entries' themes and emotions into life.db."
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--entry-id", type=int, help="classify a single entry by id")
     group.add_argument("--sample", type=int, help="a deterministic spread of N entries, for tuning")
