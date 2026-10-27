@@ -17,6 +17,7 @@ never a source of truth about it.
 | [04-resurfacing.md](04-resurfacing.md) | The même jour reader and the prompt bank: why you open the app on a Tuesday |
 | [05-year-and-statistics.md](05-year-and-statistics.md) | The year page, the dashboard's scope toggle, and the theme/emotion crossings |
 | [06-people-over-time.md](06-people-over-time.md) | The avatar strip across the years, one person's arc, premières fois |
+| [07-templates.md](07-templates.md) | The template picker, plus & moins, en ce moment, le figuier, and the bucketlist as a fig tree |
 
 Send 01 first. The rest are follow-ups against the prototype it produces, since a tool asked
 for everything at once flattens the parts that need care.
@@ -28,7 +29,8 @@ for everything at once flattens the parts that need care.
   particular person and never means decoration. Emotions own a separate scale; themes stay
   typographic.
 - **People own illustration, not hue.** The drawn avatars are the one colorful, hand-made
-  thing in the app. Keep the drawn line out of the running text.
+  thing in the app, with one exception: the fig tree of [07](07-templates.md), whose drawing
+  is stored with the avatar parts. Keep the drawn line out of the running text.
 - **Every mark can be turned off.** The reading view has a *calques* control, one toggle per
   mark plus "texte seul".
 - **Nothing scores the writing.** No streaks, no goals, no badges. An app that refuses to fake

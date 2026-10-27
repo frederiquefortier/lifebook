@@ -4,6 +4,88 @@ Track future enhancements and feature ideas. Review this file during planning se
 
 <!-- Newest first: a new idea goes directly below this line. Template at the bottom. -->
 
+### 2026-10-27 - Template lists: plus & moins, en ce moment, le figuier
+
+**Description:**
+- A template picker when starting to write, and three list templates beside the letter and
+  the question. Designed in [07-templates.md](../00_briefing/designs/07-templates.md).
+- *Plus & moins*: a title and two columns. *En ce moment*: a date and seventeen fixed
+  fields, labelled in English for now as the author gave them. *Le figuier*: a title and a
+  list, each line drawn in a fig on a tree, each fig hanging, picked or fallen.
+- A *reading*, *listening* or *watching* line can link to a culture name, and linking it adds
+  the work to that year's top list for its category, unranked.
+- A fig-tree view of the bucketlist: render only, the goals' status decides where each fig
+  hangs (on the branch, ripe, fallen for *Retiré*).
+
+**Motivation:**
+- These lists already exist on paper and in the letters, and they have no home: forced into
+  `entries` they would be classified as prose, and the classifier would invent themes from a
+  line like "je bois : du thé vert".
+- The bucketlist is the most visual section of the book and currently renders as text (see
+  "Photos on bucketlist achievements" below). The fig tree gives it a picture without media.
+
+**Potential Approach:**
+- Structured content, not entries, on the precedent of [ADR-019](../01_building/decisions.md):
+  no themes, emotions, names or `nsfw_level`.
+- One generic pair of tables rather than one pair per template, since all three are the same
+  shape (a dated, titled list whose lines may belong to a named slot):
+  - `list_templates` (`id`, `slug`, `name`, `definition`, `has_status`, `status`) and
+    `list_template_fields` (`id`, `template_id`, `position`, `slug`, `label`,
+    `links_culture`), seeded from CSV like `entry_types` ([ADR-005](../01_building/decisions.md)).
+    Fields: `more` / `less` for plus & moins, the seventeen for en ce moment (`reading`,
+    `playing`, … `considering`, label = the slug for now), none for the fig tree.
+    `links_culture` is set on `reading`, `listening` and `watching`; `has_status` on the
+    fig tree.
+  - `lists` (`id`, `template_id`, `title`, `date`, `date_precision`, `created_at`,
+    `updated_at`) and `list_items` (`id`, `list_id`, `field_id`, `position`, `text`,
+    `name_id`, `status`, `status_date`, `status_precision`). Triggers check that `field_id`
+    belongs to the list's template (null only for a template with no fields), that `name_id`
+    is set only on a `links_culture` field and points at a `culture` name, and that `status`
+    is set only on a `has_status` template.
+- Fig state reuses the bucketlist vocabulary, `active` / `completed` / `archived`, rendered
+  *sur l'arbre* / *cueillie* / *tombée*. One vocabulary means the bucketlist fig-tree view
+  and a standalone fig tree draw from the same code. Like the bucketlist, a date with its own
+  precision says when, and nothing is deleted.
+- **Linking feeds the yearly tops.** When a line is linked to a name, the app adds that name
+  to the `top_lists` row for the list's year and the name's `culture_category_id`, creating
+  the list if the year has none. That needs two changes to `top_list_items`: a nullable
+  `name_id` (with `UNIQUE (list_id, name_id)`, so the same book on three cards is added once),
+  and a nullable `rank`, where null means "à classer". If the name has no category, the app
+  asks for one then, which also types the name ([ADR-027](../01_building/decisions.md)).
+- The top row is written once and then belongs to the tops: deleting the line later does not
+  remove it, so a ranked list never changes behind the author's back.
+- Several rows per field are allowed (two books at once), ordered by `position`. An unfilled
+  field simply has no row, so "empty fields don't render" needs no flag.
+- Adding a fourth template is then a seed-CSV edit, not a schema change. A field is never
+  deleted from the seed, only marked `deprecated`, so old cards keep rendering.
+- The bucketlist fig tree changes nothing in the schema.
+
+**Priority:**
+- [ ] High - Critical improvement
+- [x] Medium - Nice to have
+- [ ] Low - Future consideration
+
+**Dependencies:**
+- The curation app ([ADR-006](../01_building/decisions.md)), since these are hand-entered.
+- The schema change itself needs an ADR once the shape is agreed, and `database.md` follows
+  the code, so it is documented there only when `schema.sql` has it.
+- `top_list_items` gaining `name_id` and a nullable `rank` touches the yearly tops, which
+  arrive via ingestion; the ingest side has to accept unranked rows too.
+- The fig-tree drawing is stored with the avatar parts in the app's assets, not in `life.db`.
+- No import pass: the few lists already in the Drive letters are retyped in the app, like the
+  bucketlist. Their letters keep whatever `skip` override they need meanwhile
+  ([ADR-015](../01_building/decisions.md)).
+- No default category per field: the author picks it (watching covers films and series
+  alike). A linked name that already has a category keeps it; one without is asked for.
+
+**Status:**
+- [x] Proposed
+- [ ] In Progress
+- [ ] Completed
+- [ ] Deferred
+
+---
+
 ### 2026-08-17 - Commentary: notes written on reread
 
 **Description:**

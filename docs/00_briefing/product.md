@@ -105,6 +105,19 @@ add-history preserved (e.g. "28 / 97 faits, 4 retirés"). Not tied to one year. 
 goals break into named steps (a continent each) or count towards a target, and a goal
 reached more than once keeps every occasion ([ADR-019](../01_building/decisions.md)).
 
+### Lists by template
+Some pages are lists with a fixed layout, chosen from a template rather than written as prose
+(design brief: [07-templates.md](designs/07-templates.md)):
+- **Plus & moins**: a title, then two columns, *plus* and *moins*.
+- **En ce moment**: a date, then a fixed set of fields (reading, playing, watching,
+  trying, cooking, eating, drinking, texting, pinning, crafting, loving, hating, enjoying,
+  feeling, listening, celebrating, considering). Empty fields don't render. A reading,
+  listening or watching line can link to the work it names, which also adds it to that
+  year's [top list](#yearly-tops) for its category, to be ranked later.
+- **Le figuier**: a title and a list of things, each drawn in a fig on an illustrated tree.
+  A fig is hanging, picked or fallen. The bucketlist can be shown the same way, its goals'
+  status deciding where each fig sits.
+
 ### Yearly tops
 Each year carries one or more ranked "top" lists, and the topics and lengths vary
 year to year:

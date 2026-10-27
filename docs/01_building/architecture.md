@@ -104,8 +104,9 @@ processing layer). Packageable as a desktop app (Tauri/Electron) later if wanted
 **Scope (v1 candidate):**
 - Entries: add / edit / delete, with metadata (date, type, `nsfw_level`, tags).
 - Structured content beyond journal prose: books & citations, prompts, fun facts,
-  *fêtes*, abécédaires, bingo, bucketlist (a template/editor per type; the structured
-  ones write to their own tables).
+  *fêtes*, abécédaires, bingo, bucketlist, and the template lists (plus & moins,
+  en ce moment, figuier). A template/editor per type, picked when starting to write; the
+  structured ones write to their own tables.
 - Yearly tops: build a year's ranked lists; the category is a select-or-add field
   backed by `top_categories` (pick an existing kind or add a new one).
 - Name triage: set what each name is (`kind`), merge spellings, split one row into two,

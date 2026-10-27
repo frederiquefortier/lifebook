@@ -4,6 +4,37 @@ Track AI-assisted development sessions with summaries, successes, challenges, an
 
 <!-- Newest first: a new session goes directly below this line. Template at the bottom. -->
 
+### 2026-10-27 - Designed template lists and the bucketlist fig tree
+
+**What We Worked On:**
+- Documented three list templates (plus & moins, en ce moment, le figuier) and a picker to
+  choose them when starting to write, plus a fig-tree view of the bucketlist.
+- Second round with the author: figs carry a state (the bucketlist's three), reading /
+  listening / watching lines link to culture names and feed the year's top lists as unranked
+  rows, and the en ce moment labels stay in English as given.
+- Added design brief `07-templates.md`, a product.md section, the app scope line in
+  architecture.md, and an improvements.md entry with the proposed generic `lists` /
+  `list_items` model.
+
+**What Went Well:**
+- The existing pieces (the `prompt` type and prompt bank in 04, "a template/editor per type"
+  in architecture.md, ADR-019's structured-content precedent) meant the feature extends the
+  model instead of adding a parallel one.
+
+**What Could We Do Better:**
+- First draft translated the field labels into French verbs. The author wanted them kept as
+  given; ask before translating labels the author supplied.
+
+**Friction Points:**
+- database.md follows `schema.sql`, so the proposed tables live in improvements.md until an
+  ADR settles them.
+
+**Key Takeaways:**
+- A new view of existing data (the fig tree) needs no schema work; keep it separate from the
+  template that does.
+
+---
+
 ### 2026-08-17 - Reorganized the repo into one sub-project per language
 
 **What We Worked On:**
